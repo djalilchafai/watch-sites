@@ -5,7 +5,7 @@
 # A run lasts at most about twice timeout_seconds (two Codex calls): one hour by default.
 SHELL=/bin/sh
 PATH=/usr/local/bin:/usr/bin:/bin
-31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
+31 6 * * * /absolute/path/to/watch-sites/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
 
 # Optional X API coverage: set "twitter" in settings.json (see settings.example.json).
 # Protect twitter.json with chmod 600 and set the account spending limit in X's console.

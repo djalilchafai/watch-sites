@@ -5,13 +5,13 @@ submissions and cross-listings by relevance to your keywords and puts papers by
 followed authors first. It publishes a static HTML page each day, with a dated
 archive.
 
-AIM, AMW and TCW, three sister watch sites, are presented in
-[this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
+AIM, AMW and TCW, three sister watch sites, live in [one repository](../README.md) and are
+presented in [this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
 
 ![AMW edition built from the fictional example settings](docs/screenshot.png)
 
 AMW requires Python 3.11 or later on a Unix-like system. It uses only the
-standard library. It is released under the [MIT licence](LICENSE).
+standard library. It is released under the [MIT licence](../LICENSE).
 
 ## Local settings
 
@@ -106,15 +106,15 @@ both lists from the settings.
 ## Installation
 
 ```sh
-git clone https://github.com/djalilchafai/amw.git /absolute/path/to/amw
+git clone https://github.com/djalilchafai/watch-sites.git /absolute/path/to/watch-sites
 install -d -m 0700 /absolute/path/to/site/amw-private
-install -m 0600 /absolute/path/to/amw/settings.example.json /absolute/path/to/site/amw-private/settings.json
+install -m 0600 /absolute/path/to/watch-sites/amw/settings.example.json /absolute/path/to/site/amw-private/settings.json
 ```
 
 Edit `settings.json`, then try it in the terminal without publishing:
 
 ```sh
-/usr/bin/python3 /absolute/path/to/amw/amw.py --config /absolute/path/to/site/amw-private/settings.json --stdout
+/usr/bin/python3 /absolute/path/to/watch-sites/amw/amw.py --config /absolute/path/to/site/amw-private/settings.json --stdout
 ```
 
 ## Daily publication with cron
@@ -124,7 +124,7 @@ Edit `settings.json`, then try it in the terminal without publishing:
 Add the line from [`crontab.example`](crontab.example) with `crontab -e`:
 
 ```cron
-0 8 * * * /absolute/path/to/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
+0 8 * * * /absolute/path/to/watch-sites/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
 ```
 
 If the web server is another machine, append your synchronization command to
@@ -144,8 +144,8 @@ fails when the feeds are empty on a weekday: arXiv rebuilds them shortly after
 midnight in New York, so run the command later than that (an arXiv holiday
 gives the same failure). Empty feeds are normal on Saturdays and Sundays.
 
-When the sister watch sites [AIM](https://github.com/djalilchafai/aim) or
-[TCW](https://github.com/djalilchafai/tcw) are published next to `output_dir`
+When the sister watch sites [AIM](../aim/) or
+[TCW](../tcw/) are published next to `output_dir`
 (`../aim/index.html`, `../tcw/index.html`), every page links to them; otherwise
 nothing is shown. ▲ lists every edition, ◀ and ▶ lead to the previous and next
 one, and the search box filters the papers of the page without any request; Enter
@@ -167,5 +167,8 @@ TeX formulas in titles and abstracts.
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests
+cd /absolute/path/to/watch-sites/amw && python3 -m unittest discover -s tests
 ```
+
+`./run-tests.sh`, at the root of the repository, runs the tests of the three sites and
+of their shared module.

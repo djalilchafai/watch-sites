@@ -4,15 +4,15 @@ AIM publishes an English-language daily digest of research news on AI for
 mathematics. A standalone Python script collects sources, asks the Codex CLI to
 research and synthesize them, and publishes static HTML pages with an archive.
 
-AIM, AMW and TCW, three sister watch sites, are presented in
-[this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
+AIM, AMW and TCW, three sister watch sites, live in [one repository](../README.md) and are
+presented in [this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
 
 ![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
 
 AIM requires Python 3.11 or later on Linux, the Codex CLI and
 [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`; on Debian:
 `apt install bubblewrap`). The script uses only the standard library. It is
-released under the [MIT licence](LICENSE).
+released under the [MIT licence](../LICENSE).
 
 ## Local settings
 
@@ -50,11 +50,11 @@ Each key has a command-line option that overrides it for one run: `--output-dir`
 `--twitter-credentials`, `--twitter-monthly-budget` and `--twitter-max-posts`.
 
 ```sh
-git clone https://github.com/djalilchafai/aim.git /absolute/path/to/aim
+git clone https://github.com/djalilchafai/watch-sites.git /absolute/path/to/watch-sites
 install -d -m 0700 /absolute/path/to/site/aim-private
-install -m 0600 /absolute/path/to/aim/settings.example.json /absolute/path/to/site/aim-private/settings.json
-/usr/bin/python3 /absolute/path/to/aim/aim.py --init --private-dir /absolute/path/to/site/aim-private
-/usr/bin/python3 /absolute/path/to/aim/aim.py --demo --private-dir /absolute/path/to/site/aim-private
+install -m 0600 /absolute/path/to/watch-sites/aim/settings.example.json /absolute/path/to/site/aim-private/settings.json
+/usr/bin/python3 /absolute/path/to/watch-sites/aim/aim.py --init --private-dir /absolute/path/to/site/aim-private
+/usr/bin/python3 /absolute/path/to/watch-sites/aim/aim.py --demo --private-dir /absolute/path/to/site/aim-private
 ```
 
 `--demo` writes a fictional `demo.html` without network or model calls.
@@ -66,7 +66,7 @@ options to `aim.py`. Adapt [`crontab.example`](crontab.example) and add it
 with `crontab -e`:
 
 ```cron
-31 6 * * * /absolute/path/to/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
+31 6 * * * /absolute/path/to/watch-sites/aim/aim-cron.sh /absolute/path/to/site/aim-private >> /absolute/path/to/site/aim-private/cron.log 2>&1
 ```
 
 If the web server is another machine, append your synchronization command to
@@ -143,8 +143,8 @@ A saved edition is required:
 python3 aim.py --render-only --private-dir /path/to/private-data
 ```
 
-When the sister watch sites [AMW](https://github.com/djalilchafai/amw) or
-[TCW](https://github.com/djalilchafai/tcw) are published next to the output directory
+When the sister watch sites [AMW](../amw/) or
+[TCW](../tcw/) are published next to the output directory
 (`../amw/index.html`, `../tcw/index.html`), the header links to them; otherwise
 nothing is shown. The links follow at the next rendering. ▲ opens the archive
 browser (a calendar, and a search through every edition), ◀ and ▶ lead to the
@@ -313,5 +313,8 @@ but does not guarantee full coverage of all configured accounts.
 Run the offline tests with:
 
 ```sh
-python3 -m unittest discover -s tests -v
+cd /absolute/path/to/watch-sites/aim && python3 -m unittest discover -s tests -v
 ```
+
+`./run-tests.sh`, at the root of the repository, runs the tests of the three sites and
+of their shared module.

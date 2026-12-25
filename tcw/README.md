@@ -11,8 +11,8 @@ changes, and how many older pull requests wait for the same thing. A section the
 lists, in each of your categories, the roadmaps merged in the last 14 days and
 the roadmaps waiting in open pull requests, whatever their age.
 
-AIM, AMW and TCW, three sister watch sites, are presented in
-[this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
+AIM, AMW and TCW, three sister watch sites, live in [one repository](../README.md) and are
+presented in [this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
 
 ![TCW dashboard built offline from the fictional example settings](docs/screenshot.png)
 
@@ -32,7 +32,7 @@ it: those whose `*Needs:*` lines or Dependencies blocks cite it by name with a s
 first run downloads the READMEs of all roadmaps (about 25 MB), later runs only those that changed.
 
 TCW is independent of the Tau Ceti project and released under the
-[MIT licence](LICENSE).
+[MIT licence](../LICENSE).
 
 ## Local settings
 
@@ -59,7 +59,7 @@ requests of the page, without any request.
 
 | Key | Meaning |
 | --- | --- |
-| `output_dir` | Public directory for `index.html`. A relative path is resolved from the settings file's directory, for example `../htdocs/tcw`. When the sister watch sites [AIM](https://github.com/djalilchafai/aim) or [AMW](https://github.com/djalilchafai/amw) are published next to it (`../aim/index.html`, `../amw/index.html`), the public page links to them. |
+| `output_dir` | Public directory for `index.html`. A relative path is resolved from the settings file's directory, for example `../htdocs/tcw`. When the sister watch sites [AIM](../aim/) or [AMW](../amw/) are published next to it (`../aim/index.html`, `../amw/index.html`), the public page links to them. |
 | `areas` | Optional map of arXiv codes to labels, for example `{"math.PR": "Probability"}`, linked to the filtered Tau Ceti roadmap board. |
 | `roadmaps` | The roadmaps you follow, described below. |
 
@@ -102,10 +102,10 @@ TCW writes nothing, keeps the existing pages and exits with status 1.
 ## Installation
 
 ```sh
-git clone https://github.com/djalilchafai/tcw.git /absolute/path/to/tcw
+git clone https://github.com/djalilchafai/watch-sites.git /absolute/path/to/watch-sites
 install -d -m 0700 /absolute/path/to/site/tcw-private
-install -m 0600 /absolute/path/to/tcw/settings.example.json /absolute/path/to/site/tcw-private/settings.json
-/absolute/path/to/tcw/tcw-cron.sh /absolute/path/to/site/tcw-private --offline
+install -m 0600 /absolute/path/to/watch-sites/tcw/settings.example.json /absolute/path/to/site/tcw-private/settings.json
+/absolute/path/to/watch-sites/tcw/tcw-cron.sh /absolute/path/to/site/tcw-private --offline
 ```
 
 `--offline`, the only option, builds both pages without network access: the
@@ -120,7 +120,7 @@ the public Tau Ceti feeds and GitHub. The script runs
 [`crontab.example`](crontab.example) with `crontab -e`:
 
 ```cron
-31 6 * * * /absolute/path/to/tcw/tcw-cron.sh /absolute/path/to/site/tcw-private >> /absolute/path/to/site/tcw-private/cron.log 2>&1
+31 6 * * * /absolute/path/to/watch-sites/tcw/tcw-cron.sh /absolute/path/to/site/tcw-private >> /absolute/path/to/site/tcw-private/cron.log 2>&1
 ```
 
 If the web server is another machine, append your synchronization command to
@@ -129,7 +129,10 @@ the same line, for example `; unison PROFILE -batch`.
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests
+cd /absolute/path/to/watch-sites/tcw && python3 -m unittest discover -s tests
 ```
+
+`./run-tests.sh`, at the root of the repository, runs the tests of the three sites and
+of their shared module.
 
 The tests use neither the network nor `~/.cache/tcw`.

@@ -16,4 +16,4 @@ jobs:
       PYTHON: python3
     steps:
       - uses: actions/checkout@v5
-      - run: python3 -m unittest discover -s tests -v
+      - run: ./run-tests.sh
