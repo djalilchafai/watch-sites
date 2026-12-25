@@ -402,9 +402,10 @@ def navigation(tools, sites):
 
 
 def restyle(page):
-    """A saved page with the current style and site name (its icon included)."""
+    """A saved page with the current style, site name (its icon included) and source link."""
     css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
     page = re.sub(r"<style>.*?</style>", lambda _: f"<style>{css}</style>", page, count=1, flags=re.S)
+    page = re.sub(r'<a href="[^"]*">Source code on GitHub</a>', lambda _: watch_common.source_link("tcw"), page, count=1)
     return re.sub(r'(<a class="brand" href="[^"]*">).*?(</a>)',
                   lambda match: match[1] + BRAND_ICON + "Tau Ceti Watch" + match[2], page, count=1, flags=re.S)
 

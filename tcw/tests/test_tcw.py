@@ -10,6 +10,10 @@ from unittest.mock import patch
 
 import tcw
 
+def watch_common_link():
+    return tcw.watch_common.source_link("tcw")
+
+
 OPEN_LIST = f"{tcw.PR_API}?state=open&sort=created&direction=asc&per_page=100&page=1"
 HOSTILE = '<script>alert("x")</script>'
 
@@ -432,10 +436,15 @@ class SiteTests(unittest.TestCase):
         self.assertIn(f'href="{today}.html"', (archives / "index.html").read_text(encoding="utf-8"))
         self.assertNotIn("<span class=\"edition-pager\"", self.personal.read_text(encoding="utf-8"))
         # The same edition, saved again under an earlier date, gains a link to today.
-        (archives / "2026-01-01.html").write_text(old, encoding="utf-8")
+        (archives / "2026-01-01.html").write_text(
+            old.replace(watch_common_link(), '<a href="https://github.com/djalilchafai/tcw">Source code on GitHub</a>'),
+            encoding="utf-8")
         self.assertEqual(self.site("--offline"), (0, ""))
         earlier = (archives / "2026-01-01.html").read_text(encoding="utf-8")
         self.assertIn(f'href="{today}.html" rel="next"', earlier)
+        # An edition saved before the move to watch-sites links to the current repository.
+        self.assertIn(watch_common_link(), earlier)
+        self.assertNotIn("djalilchafai/tcw", earlier)
         self.assertIn('href="2026-01-01.html" rel="prev"', (archives / f"{today}.html").read_text(encoding="utf-8"))
         self.assertIn('href="archives/2026-01-01.html" rel="prev"', self.page())
 
