@@ -1,0 +1,5 @@
+# Daily AMW publication at 08:00 in the cron daemon's local timezone (Central European time here).
+# arXiv rebuilds its feeds shortly after midnight in New York: run later than that.
+# Replace /absolute/path with your paths, then add this line with: crontab -e
+# For a remote web server, append your synchronization command, for example: ; unison PROFILE -batch
+0 8 * * * /absolute/path/to/amw/amw-cron.sh /absolute/path/to/site/amw-private >> /absolute/path/to/site/amw-private/cron.log 2>&1
