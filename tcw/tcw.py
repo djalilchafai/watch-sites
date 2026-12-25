@@ -12,12 +12,12 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from urllib.request import Request, urlopen
 
 from dashboard import PROJECT, RECENT_DAYS, listing, refresh as refresh_archive, render, site_tools, watch_sites
+import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW, on the path set by dashboard)
 
 ROOT = Path(__file__).resolve().parent
 LIBRARY_FEED = f"{PROJECT}/data/library-counts.json"
@@ -572,16 +572,7 @@ def private_dir(directory):
 
 
 def write_page(path, page, mode):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
-        temp = Path(handle.name)
-        try:
-            handle.write(page)
-            handle.close()
-            temp.chmod(mode)
-            temp.replace(path)
-        finally:
-            temp.unlink(missing_ok=True)
+    watch_common.atomic_write(path, page, mode)
 
 
 def read_public_data(live):

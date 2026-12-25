@@ -10,7 +10,6 @@ to the script. Data depend neither on its location nor on the cwd.
 Automated validation is not a check of facts or proofs.
 """
 import argparse
-import base64
 import calendar
 import fcntl
 import hashlib
@@ -35,18 +34,10 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
-def favicon():
-    """favicon.png embedded in each page, so that archives need no extra file."""
-    path = Path(__file__).with_name("favicon.png")
-    if not path.is_file():
-        return ""
-    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 
-
-FAVICON = favicon()
-FAVICON_LINK = f'<link rel="icon" type="image/png" href="{FAVICON}">' if FAVICON else ""
-# The same picture before the name of the site, as in AIM, AMW and TCW.
-BRAND_ICON = f'<img class="brand-icon" src="{FAVICON}" alt="" width="24" height="24">' if FAVICON else ""
+FAVICON, FAVICON_LINK, BRAND_ICON = watch_common.icon("aim")
 PARIS = ZoneInfo("Europe/Paris")
 # Defaults; settings.json in the private directory overrides them, the command line overrides both.
 RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
@@ -212,23 +203,7 @@ def load(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def atomic_write(path, content, mode=0o600):
-    """Atomically replace a single file, on the same filesystem."""
-    if path.is_file() and not path.is_symlink() and path.read_bytes() == content.encode("utf-8"):
-        return False  # Unchanged: the file keeps its date, so nothing is synchronized again.
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=".aim-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fchmod(stream.fileno(), mode)
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-    return True
+atomic_write = watch_common.atomic_write
 
 
 def output_directory(root, config):
@@ -245,7 +220,7 @@ def output_directory(root, config):
         raise ValueError("The public HTML directory and the private directory must be distinct and not nested")
     if private.name == "htdocs":
         raise ValueError("The private directory must not be the htdocs root itself")
-    project = Path(__file__).resolve().parent
+    project = watch_common.ROOT
     if public == project or public in project.parents:
         raise ValueError("The public HTML directory must not contain the program")
     archives = public / "archives"
@@ -271,7 +246,7 @@ def logs_directory(root, config):
         raise ValueError("The public HTML directory and the logs directory must be distinct and not nested")
     if logs == root or logs in root.parents:
         raise ValueError("The logs directory must not contain the private directory")
-    project = Path(__file__).resolve().parent
+    project = watch_common.ROOT
     if logs == project or logs in project.parents:
         raise ValueError("The logs directory must not contain the program")
     check_private_paths(logs)
@@ -1616,13 +1591,8 @@ PAGE_JS += r"""
 """
 
 ARCHIVE_PATTERN = r"(?:\d{8}T\d{6}Z-[0-9a-f]{8}|\d{8}-retrospective)\.html"
-MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-             "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def english_date(value):
-    """A date label independent of the locale of the cron process."""
-    return "%d %s %d" % (value.day, MONTHS_EN[value.month - 1], value.year)
+MONTHS_EN = watch_common.MONTHS
+english_date = watch_common.english_date
 
 
 def archive_time(name):
@@ -1652,13 +1622,7 @@ def item_anchor(item, number):
     return "item-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
 
 
-# Sister watch sites, linked from the header when they are published next to
-# this one (same parent directory); nothing is shown when none is found.
-WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
-               ("tcw", "TCW", "Tau Ceti Watch"))
-
-
-GITHUB_LINK = '<a href="https://github.com/djalilchafai/aim">Source code on GitHub</a>'
+GITHUB_LINK = watch_common.source_link("aim")
 # The footer, as in AMW and TCW: what the site is; its source code and generation time.
 ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record '
          'public posting dates and does not assess correctness or priority of results.')
@@ -1666,18 +1630,6 @@ ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors:</stron
 
 def generation_line(generated):
     return GITHUB_LINK + ' · Generated on ' + english_date(generated) + generated.strftime(' · %H:%M %Z')
-
-
-def watch_sites(output_dir, current, prefix):
-    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
-    found = {name for name, _, _ in WATCH_SITES
-             if name != current and (output_dir.parent / name / "index.html").is_file()}
-    if not found:
-        return ""
-    links = [('<span aria-current="page" title="' if name == current else '<a href="' + prefix + name + '/" title="')
-             + html.escape(title, quote=True) + '">' + label + ('</span>' if name == current else '</a>')
-             for name, label, title in WATCH_SITES if name == current or name in found]
-    return '<div class="watch-sites">' + ''.join(links) + '</div>'
 
 
 def edition_navigation(names, current, archive=False, up=None, label='Browse editions'):
@@ -2104,7 +2056,7 @@ def render_saved(root, latest_override=None):
     archive_names = public_archive_names(list(records) +
                                          [p.name for p in (public / 'archives').glob('*.html')])
     old_only = set(archive_names) - set(records)
-    top, deep = watch_sites(public, 'aim', '../'), watch_sites(public, 'aim', '../../')
+    top, deep = watch_common.watch_sites(public, 'aim', '../'), watch_common.watch_sites(public, 'aim', '../../')
     pages = {public / 'archives' / name: record_page(record, archive_names, True, deep)
              for name, record in records.items()}
     pages[public / 'browse.html'] = browse_page(records, archive_names, sites=top)
@@ -2805,7 +2757,7 @@ def main(argv=None):
         return 1
     if TWITTER_OPTIONS['credentials']:
         credential_path = TWITTER_OPTIONS['credentials'].resolve()
-        project = Path(__file__).resolve().parent
+        project = watch_common.ROOT
         if (credential_path == public or public in credential_path.parents
                 or credential_path == project or project in credential_path.parents):
             print('Twitter credentials must be outside the public directory and repository', file=sys.stderr)

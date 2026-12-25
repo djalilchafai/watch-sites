@@ -1,17 +1,20 @@
 """HTML publishing and archives for arXiv Math Watch."""
 
-import base64
 import datetime as dt
 import fcntl
 import html
 import os
+import sys
 from pathlib import Path
 import re
-import tempfile
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from pdf_names import pdf_filename
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from watch_common import atomic_write, english_date, generated_now, icon, source_link  # noqa: E402
+import watch_common  # noqa: E402
 
 
 def today():
@@ -19,18 +22,7 @@ def today():
     return dt.datetime.now(ZoneInfo("America/New_York")).date()
 
 
-def favicon():
-    """favicon.png embedded in each page, so that archives need no extra file."""
-    path = Path(__file__).with_name("favicon.png")
-    if not path.is_file():
-        return ""
-    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
-
-
-FAVICON = favicon()
-FAVICON_LINK = f'<link rel="icon" type="image/png" href="{FAVICON}">' if FAVICON else ""
-# The same picture before the name of the site, as in AIM, AMW and TCW.
-BRAND_ICON = f'<img class="brand-icon" src="{FAVICON}" alt="" width="24" height="24">' if FAVICON else ""
+FAVICON, FAVICON_LINK, BRAND_ICON = icon("amw")
 
 STYLE = """
 * { box-sizing: border-box; }
@@ -203,31 +195,8 @@ document.addEventListener("click", async (event) => {
 """
 
 
-# Sister watch sites, linked from the header when they are published next to
-# this one (same parent directory); nothing is shown when none is found.
-WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
-               ("tcw", "TCW", "Tau Ceti Watch"))
-
-
 def watch_sites(output_dir, prefix):
-    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
-    found = {name for name, _, _ in WATCH_SITES
-             if name != "amw" and (output_dir.parent / name / "index.html").is_file()}
-    if not found:
-        return ""
-    links = [(f'<span aria-current="page" title="{html.escape(title)}">{label}</span>' if name == "amw"
-              else f'<a href="{prefix}{name}/" title="{html.escape(title)}">{label}</a>')
-             for name, label, title in WATCH_SITES if name == "amw" or name in found]
-    return '<div class="watch-sites">' + "".join(links) + "</div>"
-
-
-MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-
-def english_date(day):
-    """2026-12-18 -> 18 Dec 2026, as in AIM and TCW."""
-    date = dt.date.fromisoformat(day)
-    return f"{date.day} {MONTHS[date.month - 1]} {date.year}"
+    return watch_common.watch_sites(output_dir, "amw", prefix)
 
 
 def saved_days(output_dir):
@@ -273,17 +242,11 @@ INTRO = ('<p class="intro">Automatic daily selection of new arXiv papers in math
          'keywords and authors, with links to abstracts, full texts and PDFs.</p>')
 
 
-def generated_now():
-    now = dt.datetime.now().astimezone()
-    return f"{english_date(now.date().isoformat())} · {now:%H:%M %Z}"
-
-
 def footer(generated=None):
     """What the site is; its source code and when the page was generated (if known),
     as in AIM and TCW. Rebuilding an old page keeps its own generation time."""
     stamp = f" · Generated on {generated}" if generated else ""
-    return (f'<footer><p>{ABOUT}</p><p><a href="https://github.com/djalilchafai/amw">'
-            f'Source code on GitHub</a>{stamp}</p></footer>')
+    return (f'<footer><p>{ABOUT}</p><p>{source_link("amw")}{stamp}</p></footer>')
 
 
 PAPER_TITLE = re.compile(r'<span class="paper-title"[^>]*>(.*?)<span class="paper-score"', re.S)
@@ -597,16 +560,7 @@ def set_notice(output_dir, reason):
 
 
 def write_page(path, content):
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                     prefix=f".{path.name}.", delete=False) as file:
-        temporary = Path(file.name)
-        try:
-            file.write(content)
-            file.close()
-            temporary.chmod(0o644)
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    atomic_write(path, content, 0o644)
 
 
 def publish(output_dir, fetch_entries, select_papers):

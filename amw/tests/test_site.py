@@ -69,7 +69,7 @@ class PublicationTest(unittest.TestCase):
             self.assertIn(f'<time class="edition-date" datetime="{day}">{label}</time>', nav)
         self.assertIn("<main>\n<h2>Archives</h2>", listing)
         for document in (home, archive, latest, listing):
-            self.assertRegex(document, r'href="https://github.com/djalilchafai/amw">Source code on GitHub</a>'
+            self.assertRegex(document, r'href="https://github.com/djalilchafai/watch-sites/tree/main/amw">Source code on GitHub</a>'
                                        r' · Generated on \d+ \w{3} \d{4} · \d\d:\d\d \w+</p></footer>')
         for category in CATEGORIES:
             self.assertIn(category, archive)

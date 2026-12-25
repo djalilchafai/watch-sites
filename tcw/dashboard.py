@@ -1,36 +1,23 @@
 """Render TCW as a self-contained HTML page."""
 
-import base64
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from html import escape
 import re
 from pathlib import Path
+import sys
 from urllib.parse import quote
 
-def favicon():
-    """favicon.png embedded in each page, so that archives need no extra file."""
-    path = Path(__file__).with_name("favicon.png")
-    if not path.is_file():
-        return ""
-    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 
-
-FAVICON = favicon()
-FAVICON_LINK = f'<link rel="icon" type="image/png" href="{FAVICON}">' if FAVICON else ""
-# The same picture before the name of the site, as in AIM, AMW and TCW.
-BRAND_ICON = f'<img class="brand-icon" src="{FAVICON}" alt="" width="24" height="24">' if FAVICON else ""
+FAVICON, FAVICON_LINK, BRAND_ICON = watch_common.icon("tcw")
 PROJECT = "https://taucetiproject.org"
 GH = "https://github.com/TauCetiProject"
-REPO = "https://github.com/djalilchafai/tcw"
 RECENT_DAYS = 14
 RECENT_PREVIEW = 3
 STALE_DAYS = 30
 PROPOSALS = "https://github.com/TauCetiProject/TauCetiRoadmap/pulls"
-# Sister watch sites, linked from the header when they are published next to
-# this one (same parent directory); nothing is shown when none is found.
-WATCH_SITES = (("aim", "AIM", "AI & Maths Watch"), ("amw", "AMW", "arXiv Math Watch"),
-               ("tcw", "TCW", "Tau Ceti Watch"))
 STATUS = {
     "planned": ("Planned", "neutral"),
     "in_progress": ("In progress", "cyan"),
@@ -55,13 +42,12 @@ def link(url, label, css=""):
 
 def dated(day):
     value = date.fromisoformat(day)
-    return f'<time datetime="{value.isoformat()}">{value.day} {value:%b %Y}</time>'
+    return f'<time datetime="{value.isoformat()}">{watch_common.english_date(value)}</time>'
 
 
 def generation_line():
     """The last line of the footer, as in AIM and AMW: source code and generation time."""
-    now = datetime.now().astimezone()
-    return f'<a href="{REPO}">Source code on GitHub</a> · Generated on {now.day} {now:%b %Y · %H:%M %Z}'
+    return f'{watch_common.source_link("tcw")} · Generated on {watch_common.generated_now()}'
 
 
 def upstream_url(path):
@@ -366,15 +352,7 @@ Layers vary in size and assessments can lag the code.</p>
 
 
 def watch_sites(output_dir, prefix="../"):
-    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
-    found = {name for name, _, _ in WATCH_SITES
-             if name != "tcw" and (output_dir.parent / name / "index.html").is_file()}
-    if not found:
-        return ""
-    links = [(f'<span aria-current="page" title="{escape(title)}">{label}</span>' if name == "tcw"
-              else f'<a href="{prefix}{name}/" title="{escape(title)}">{label}</a>')
-             for name, label, title in WATCH_SITES if name == "tcw" or name in found]
-    return '<div class="watch-sites">' + "".join(links) + "</div>"
+    return watch_common.watch_sites(output_dir, "tcw", prefix)
 
 
 SEARCH_SCRIPT = """(() => {
@@ -475,7 +453,7 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
     """Show the roadmaps in entries first; a public page omits milestones, next actions and notes."""
     origin = "Tau Ceti's published feeds" if live else "a bundled snapshot of Tau Ceti's feeds"
     stamp = date.today().isoformat()
-    updated_tip = escape(f'Page built {date.today():%d %b %Y} from {origin}: library {data["library_date"]}, '
+    updated_tip = escape(f'Page built {watch_common.english_date(date.today())} from {origin}: library {data["library_date"]}, '
                          f'roadmaps {data["roadmap_date"]}', quote=True)
     library_tip = escape(f'Library commit {data["library_commit"][:7]}', quote=True)
     roadmap_tip = escape(f'Roadmap commit {data["roadmap_commit"][:7]}, '
