@@ -40,8 +40,11 @@ import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 FAVICON, FAVICON_LINK, BRAND_ICON = watch_common.icon("aim")
 PARIS = ZoneInfo("Europe/Paris")
 # Defaults; settings.json in the private directory overrides them, the command line overrides both.
-RUNTIME_OPTIONS = {"codex_bin": "codex", "model": "", "extra_path": [],
-                   "timeout_seconds": 1800, "logs_dir": "logs"}
+RUNTIME_OPTIONS = {"engine": "codex", "codex_bin": "codex", "claude_bin": "claude", "model": "",
+                   "extra_path": [], "timeout_seconds": 1800, "logs_dir": "logs"}
+# The AI that does the research: each one is a command-line agent with web search
+# and JSON-schema output, run in the same bubblewrap sandbox.
+ENGINES = ("codex", "claude")
 
 
 def private_settings(root):
@@ -77,7 +80,7 @@ def settings_value(cli, settings, key, default, kind):
 
 # Runtime-only: credentials and CLI settings never enter research context.
 TWITTER_OPTIONS = {"credentials": None, "budget_cents": 500, "max_posts": 30}
-CODEX_LOGS = (".events.jsonl", ".stderr.log", ".response.json")  # One set per Codex call, in the logs directory.
+ENGINE_LOGS = (".events.jsonl", ".stderr.log", ".response.json")  # One set per research call, in the logs directory.
 PRIVATE_HTACCESS = """# Managed by aim.py. This directory contains PRIVATE data.
 # Apache 2.4 only: the server must honor .htaccess and permit Require.
 # This file is not a guarantee of HTTP protection (e.g. Nginx ignores it).
@@ -268,7 +271,7 @@ def prepare_logs_directory(logs):
     else:
         (logs / ".htaccess").chmod(0o600)
     for entry in logs.iterdir():
-        if entry.name.endswith(CODEX_LOGS):
+        if entry.name.endswith(ENGINE_LOGS):
             if entry.is_symlink():
                 raise ValueError("symbolic link not allowed in logs directory: " + str(entry))
 
@@ -744,33 +747,77 @@ def official_x_leads(feeds, now):
     return leads
 
 
-def web_research_leads(events, now):
-    leads = {}
-    with events.open(encoding='utf-8') as stream:
+def web_search_results(events, any_search=False):
+    """The web search results in a research log, as {url, text}, whatever the engine.
+
+    Codex logs item.completed events of type web_search with their results.
+    Claude Code logs a WebSearch tool call, then a tool result whose structured
+    copy (tool_use_result) or text lists links with their titles. With
+    any_search, a search without results counts: the result is then [True]."""
+    found, searches = [], set()
+
+    def links(value):
+        if isinstance(value, dict):
+            if isinstance(value.get("url"), str):
+                yield value
+            for child in value.values():
+                yield from links(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from links(child)
+        elif isinstance(value, str) and '"url"' in value:
+            for match in re.finditer(r'\{[^{}]*"url"\s*:\s*"[^"]+"[^{}]*\}', value):
+                try:
+                    yield json.loads(match[0])
+                except json.JSONDecodeError:
+                    pass
+
+    with events.open(encoding='utf-8', errors='replace') as stream:
         for line in stream:
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            item = event.get('item')
-            if (event.get('type') != 'item.completed' or not isinstance(item, dict)
-                    or item.get('type') != 'web_search'):
+            if not isinstance(event, dict):
                 continue
-            for result in item.get('results') or []:
-                if not isinstance(result, dict):
+            item = event.get('item')
+            if (event.get('type') == 'item.completed' and isinstance(item, dict)
+                    and item.get('type') == 'web_search'):
+                if any_search:
+                    return [True]
+                found.extend(result for result in item.get('results') or [] if isinstance(result, dict))
+                continue
+            message = event.get('message')
+            content = message.get('content') if isinstance(message, dict) else None
+            if not isinstance(content, list):
+                continue
+            for block in content:
+                if not isinstance(block, dict):
                     continue
-                url = result.get('url')
-                text = ' '.join(result[key] for key in ('title', 'snippet')
-                                if isinstance(result.get(key), str))
-                try:
-                    safe_url(url)
-                except ValueError:
-                    continue
-                if not ((official_research_channel(url) and MATH_RESEARCH_LEAD.search(text))
-                        or (FORMALIZATION_LEAD.search(text) and NEW_WORK_LEAD.search(text))):
-                    continue
-                leads.setdefault(url, {'url': url, 'text': text[:600],
-                                       'observed_at': now.isoformat(), 'origin': 'web'})
+                if block.get('type') == 'tool_use' and block.get('name') == 'WebSearch':
+                    if any_search:
+                        return [True]
+                    searches.add(block.get('id'))
+                elif block.get('type') == 'tool_result' and block.get('tool_use_id') in searches:
+                    found.extend(links([event.get('tool_use_result'), block.get('content')]))
+    return found
+
+
+def web_research_leads(events, now):
+    leads = {}
+    for result in web_search_results(events):
+        url = result.get('url')
+        text = ' '.join(result[key] for key in ('title', 'snippet')
+                        if isinstance(result.get(key), str))
+        try:
+            safe_url(url)
+        except ValueError:
+            continue
+        if not ((official_research_channel(url) and MATH_RESEARCH_LEAD.search(text))
+                or (FORMALIZATION_LEAD.search(text) and NEW_WORK_LEAD.search(text))):
+            continue
+        leads.setdefault(url, {'url': url, 'text': text[:600],
+                               'observed_at': now.isoformat(), 'origin': 'web'})
     return list(leads.values())
 
 
@@ -2582,35 +2629,59 @@ def bootstrap_month(root, max_days=None, now=None):
 
 
 SYSTEM_DIRECTORIES = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/opt")
-SANDBOX_ENVIRONMENT = ("LANG", "CODEX_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR",
+SANDBOX_ENVIRONMENT = ("LANG", "SSL_CERT_FILE", "SSL_CERT_DIR",
                        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
                        "http_proxy", "https_proxy", "all_proxy", "no_proxy")
+# Credentials an engine may take from the environment, passed only to that engine.
+ENGINE_ENVIRONMENT = {"codex": ("CODEX_HOME", "OPENAI_API_KEY"),
+                      "claude": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")}
 
 
-def codex_sandbox(config, work):
-    """The bubblewrap command that confines Codex, up to its executable, and its environment.
+def engine_state(engine):
+    """The engine's own state directory (sign-in, settings), writable in the sandbox.
 
-    Codex reads web pages that may try to instruct it, so it must not be able
-    to read private files. Inside the sandbox it sees only: the system
+    Claude gets a directory of its own, not ~/.claude, which holds the person's
+    conversations and settings: sign in once with
+    CLAUDE_CONFIG_DIR=<this directory> claude, or set CLAUDE_CODE_OAUTH_TOKEN
+    (claude setup-token) or ANTHROPIC_API_KEY. A set ANTHROPIC_API_KEY takes
+    precedence over a subscription sign-in and is billed per token."""
+    home = Path.home()
+    if engine == "codex":
+        return Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
+    state = Path(os.environ.get("XDG_STATE_HOME") or home / ".local/state")
+    return (state / "aim" / "claude").resolve()
+
+
+def engine_sandbox(config, work):
+    """The bubblewrap command that confines the research engine, up to its executable, and its environment.
+
+    The engine reads web pages that may try to instruct it, so it must not be
+    able to read private files. Inside the sandbox it sees only: the system
     directories, read-only; its own program, read-only; its state directory
-    (~/.codex) and the working directory, both writable; an empty /tmp. The
-    rest of the home directory, the private directory and its credentials do
-    not exist there. The network stays open: Codex needs it.
+    and the working directory, both writable; an empty /tmp. The rest of the
+    home directory, the private directory and its credentials do not exist
+    there. The network stays open: the engine needs it.
     """
+    engine = config["engine"]
+    if engine not in ENGINES:
+        raise RuntimeError("Unknown engine: %s (choose %s)" % (engine, ", ".join(ENGINES)))
+    name = engine.capitalize()
     path = os.pathsep.join([os.path.expanduser(p) for p in config["extra_path"]]
                            + [os.environ.get("PATH", ""), "/usr/local/bin"])
     bwrap = shutil.which("bwrap", path=path)
     if not bwrap:
-        raise RuntimeError("bubblewrap (bwrap) not found; install it: Codex runs only inside this sandbox")
-    executable = shutil.which(os.path.expanduser(config["codex_bin"]), path=path)
+        raise RuntimeError("bubblewrap (bwrap) not found; install it: %s runs only inside this sandbox" % name)
+    executable = shutil.which(os.path.expanduser(config[engine + "_bin"]), path=path)
     if not executable:
-        raise RuntimeError("Codex not found; use --codex-bin or --extra-path")
+        raise RuntimeError("%s not found; use --%s-bin or --extra-path" % (name, engine))
     executable = Path(executable).resolve()
     home = Path.home()
-    # An npm installation is a script inside its package: Codex needs the whole package.
+    # An npm installation is a script inside its package: the engine needs the whole package.
     program = next((folder for folder in executable.parents
                     if (folder / "package.json").is_file() and home in folder.parents), executable)
-    state = Path(os.environ.get("CODEX_HOME") or home / ".codex").resolve()
+    state = engine_state(engine)
+    if engine == "claude":
+        state.mkdir(mode=0o700, parents=True, exist_ok=True)
     resolver = Path("/etc/resolv.conf").resolve()  # Often a link to a file outside /etc.
     command = [bwrap, "--unshare-all", "--share-net", "--die-with-parent"]
     for folder in SYSTEM_DIRECTORIES + (str(resolver),):
@@ -2619,12 +2690,16 @@ def codex_sandbox(config, work):
                 "--ro-bind", str(program), str(program), "--bind", str(state), str(state),
                 "--bind", str(work), str(work), "--chdir", str(work), "--", str(executable)]
     environment = {"PATH": path, "HOME": str(home)}
-    environment.update((name, os.environ[name]) for name in SANDBOX_ENVIRONMENT if name in os.environ)
+    environment.update((name, os.environ[name]) for name in SANDBOX_ENVIRONMENT + ENGINE_ENVIRONMENT[engine]
+                       if name in os.environ)
+    if engine == "claude":
+        environment.update(CLAUDE_CONFIG_DIR=str(state), DISABLE_AUTOUPDATER="1",
+                           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1")
     return command, environment
 
 
 def preflight(root):
-    """Every check that costs nothing, before the paid X and Codex calls."""
+    """Every check that costs nothing, before the paid X and research calls."""
     config = runtime_config(root)
     if TWITTER_OPTIONS['credentials']:
         twitter_credentials(TWITTER_OPTIONS['credentials'])
@@ -2639,35 +2714,71 @@ def preflight(root):
         with tempfile.TemporaryFile(dir=folder):
             pass  # The directory is writable.
     with tempfile.TemporaryDirectory(prefix="aim-") as work:
-        command, environment = codex_sandbox(config, Path(work))
+        command, environment = engine_sandbox(config, Path(work))
         try:
             subprocess.run(command + ["--version"], env=environment, stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=60, check=True)
         except subprocess.CalledProcessError as exc:
-            raise RuntimeError("Codex does not start inside the bubblewrap sandbox: "
+            raise RuntimeError(config["engine"].capitalize() + " does not start inside the bubblewrap sandbox: "
                                + (exc.stderr.strip() or "exit code %d" % exc.returncode)) from None
         except subprocess.TimeoutExpired:
-            raise RuntimeError("Codex does not start inside the bubblewrap sandbox: no answer") from None
+            raise RuntimeError(config["engine"].capitalize()
+                               + " does not start inside the bubblewrap sandbox: no answer") from None
 
 
-def run_codex(root, config, prompt, logbase, output_schema=SCHEMA):
-    """One paid Codex call; its events, errors and JSON answer stay in the logs directory."""
+def engine_command(config, work, output_schema):
+    """The engine's arguments after the sandbox: one non-interactive research run, prompt on stdin."""
+    schema = dumps(output_schema)
+    if config["engine"] == "codex":
+        (work / "schema.json").write_text(schema, encoding="utf-8")
+        # The CLI writes the final output with -o; the agent has no write access.
+        command = ["--search", "exec", "--skip-git-repo-check",
+                   "--sandbox", "read-only", "-c", 'approval_policy="never"',
+                   "--ephemeral", "--json", "--color", "never",
+                   "--output-schema", str(work / "schema.json"),
+                   "-o", str(work / "response.json")]
+    else:
+        # Web search and web fetch only: no shell, no file tools, no MCP server.
+        command = ["-p", "--output-format", "stream-json", "--verbose", "--json-schema", schema,
+                   "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch",
+                   "--permission-mode", "dontAsk", "--strict-mcp-config", "--no-session-persistence"]
+    if config.get("model"):
+        command += ["--model", config["model"]]
+    return command + (["-"] if config["engine"] == "codex" else [])
+
+
+def claude_response(events):
+    """The structured answer of a Claude Code run, from its final result event."""
+    result = None
+    with events.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(event, dict) and event.get("type") == "result":
+                result = event
+    if result is None:
+        raise RuntimeError("Claude produced no result event")
+    if result.get("is_error") or result.get("subtype") != "success":
+        raise RuntimeError("Claude run failed (%s)" % str(result.get("subtype"))[:80])
+    # Without a valid answer, the result has no structured_output field.
+    answer = result.get("structured_output")
+    if not isinstance(answer, dict):
+        raise RuntimeError("Claude produced no JSON response")
+    return answer
+
+
+def run_engine(root, config, prompt, logbase, output_schema=SCHEMA):
+    """One paid research call; its events, errors and JSON answer stay in the logs directory."""
+    name = config["engine"].capitalize()
     with tempfile.TemporaryDirectory(prefix="aim-") as temporary:
         work = Path(temporary)
-        sandbox, environment = codex_sandbox(config, work)
-        (work / "schema.json").write_text(dumps(output_schema), encoding="utf-8")
-        # The CLI writes the final output with -o; the agent has no write access.
-        command = sandbox + ["--search", "exec", "--skip-git-repo-check",
-                             "--sandbox", "read-only", "-c", 'approval_policy="never"',
-                             "--ephemeral", "--json", "--color", "never",
-                             "--output-schema", str(work / "schema.json"),
-                             "-o", str(work / "response.json")]
-        if config.get("model"):
-            command += ["--model", config["model"]]
-        command += ["-"]
-        logging.info("Codex research; logs: %s.*", logbase)
-        with Path(str(logbase) + ".events.jsonl").open("wb") as out, \
-                Path(str(logbase) + ".stderr.log").open("wb") as err:
+        sandbox, environment = engine_sandbox(config, work)
+        command = sandbox + engine_command(config, work, output_schema)
+        logging.info("%s research; logs: %s.*", name, logbase)
+        events = Path(str(logbase) + ".events.jsonl")
+        with events.open("wb") as out, Path(str(logbase) + ".stderr.log").open("wb") as err:
             process = subprocess.Popen(command, env=environment, stdin=subprocess.PIPE,
                                        stdout=out, stderr=err, start_new_session=True)
             try:
@@ -2682,23 +2793,25 @@ def run_codex(root, config, prompt, logbase, output_schema=SCHEMA):
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
                     process.communicate()
-                raise RuntimeError("Codex run interrupted or timed out")
+                raise RuntimeError(name + " run interrupted or timed out")
         if process.returncode:
-            raise RuntimeError("Codex failed (code %s); see %s.stderr.log" % (process.returncode, logbase))
-        if not (work / "response.json").exists():
-            raise RuntimeError("Codex produced no JSON response")
-        # Paid research: keep the raw answer even if its validation fails later.
+            raise RuntimeError("%s failed (code %s); see %s.stderr.log" % (name, process.returncode, logbase))
         response = Path(str(logbase) + ".response.json")
-        shutil.copyfile(work / "response.json", response)
+        if config["engine"] == "codex":
+            if not (work / "response.json").exists():
+                raise RuntimeError("Codex produced no JSON response")
+            # Paid research: keep the raw answer even if its validation fails later.
+            shutil.copyfile(work / "response.json", response)
+        else:
+            atomic_write(response, dumps(claude_response(events)))
     return load(response)
 
 
 def research(root, config, prompt, logbase, today):
-    """A Codex research call and its digest, cleaned and validated."""
-    digest = clean_digest(run_codex(root, config, prompt, logbase), today)
+    """A research call and its digest, cleaned and validated."""
+    digest = clean_digest(run_engine(root, config, prompt, logbase), today)
     validate_digest(digest, today)
-    events = Path(str(logbase) + ".events.jsonl").read_text(encoding="utf-8", errors="replace")
-    if '"web_search"' not in events:
+    if not web_search_results(Path(str(logbase) + ".events.jsonl"), any_search=True):
         # A changed event format in a newer CLI must not cost the edition.
         logging.warning("No web search event in %s.events.jsonl", logbase)
         digest = dict(digest, coverage=digest["coverage"][:59] + [
@@ -2747,7 +2860,7 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, logbase):
         by_id = {f'lead-{index}': lead for index, lead in enumerate(batch, 1)}
         review_prompt = prompt + LEAD_REVIEW_INSTRUCTIONS + dumps({'draft': digest, 'candidates': by_id})
         try:
-            response = run_codex(root, config, review_prompt, logbase, LEAD_REVIEW_SCHEMA)
+            response = run_engine(root, config, review_prompt, logbase, LEAD_REVIEW_SCHEMA)
             revised = clean_digest(response['digest'], now.date())
             validate_digest(revised, now.date())
             if revised['status'] == 'failed' or (digest['items'] and not revised['items']):
@@ -2855,7 +2968,7 @@ def update(root, refresh=False):
     # Rotate only this script's own Codex logs, after a success.
     cutoff = now.timestamp() - 30 * 86400
     for path in logs_directory(root, config).iterdir():
-        if path.name.endswith(CODEX_LOGS):
+        if path.name.endswith(ENGINE_LOGS):
             if path.is_file() and path.stat().st_mtime < cutoff:
                 path.unlink()
 
@@ -2877,9 +2990,13 @@ def main(argv=None):
                         help="Public HTML directory (overrides output_dir in settings.json)")
     parser.add_argument("--logs-dir",
                         help="Codex logs directory (settings: logs_dir; default: logs under the private directory)")
+    parser.add_argument("--engine", choices=ENGINES,
+                        help="AI that does the research (settings: engine; default: codex)")
     parser.add_argument("--codex-bin",
                         help="Codex executable (settings: codex_bin; default: codex in PATH)")
-    parser.add_argument("--model", help="Codex model (settings: model; default: Codex's own)")
+    parser.add_argument("--claude-bin",
+                        help="Claude Code executable (settings: claude_bin; default: claude in PATH)")
+    parser.add_argument("--model", help="Model of the engine (settings: model; default: the engine's own)")
     parser.add_argument("--extra-path", action="append", metavar="DIR",
                         help="Directory to add to PATH; repeatable (settings: extra_path)")
     parser.add_argument("--timeout-seconds", type=int,
@@ -2921,7 +3038,9 @@ def main(argv=None):
             raise ValueError("twitter must be a JSON object")
         options = dict(
             logs_dir=settings_value(args.logs_dir, settings, "logs_dir", "logs", str),
+            engine=settings_value(args.engine, settings, "engine", "codex", str),
             codex_bin=settings_value(args.codex_bin, settings, "codex_bin", "codex", str),
+            claude_bin=settings_value(args.claude_bin, settings, "claude_bin", "claude", str),
             model=settings_value(args.model, settings, "model", "", str),
             extra_path=settings_value(args.extra_path, settings, "extra_path", [], list),
             timeout_seconds=settings_value(args.timeout_seconds, settings, "timeout_seconds", 1800, int))
@@ -2931,6 +3050,8 @@ def main(argv=None):
         credentials = settings_value(args.twitter_credentials, twitter, "credentials", "", str)
     except (OSError, ValueError) as exc:
         parser.error(f"settings.json: {exc}")
+    if options["engine"] not in ENGINES:
+        parser.error("engine must be one of: " + ", ".join(ENGINES))
     if not 30 <= options["timeout_seconds"] <= 7200:
         parser.error("--timeout-seconds must be between 30 and 7200")
     RUNTIME_OPTIONS.update(output_dir=args.output_dir, **options)

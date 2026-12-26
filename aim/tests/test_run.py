@@ -49,7 +49,7 @@ class Installation(unittest.TestCase):
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
              patch.object(aim, 'collect_github', return_value=([], [])), \
-             patch.object(aim, 'run_codex', side_effect=fake_codex(answer or digest(), events)) as codex:
+             patch.object(aim, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
             code = aim.main(self.common + list(options))
         return code, codex
 
@@ -150,7 +150,7 @@ class SandboxTests(unittest.TestCase):
     def test_command_shows_codex_only_its_program_state_and_work_directory(self):
         with patch.object(aim.shutil, 'which', side_effect=lambda name, path=None: (
                 '/usr/bin/bwrap' if name == 'bwrap' else name)):
-            command, environment = aim.codex_sandbox(self.config, self.work)
+            command, environment = aim.engine_sandbox(self.config, self.work)
         self.assertEqual(command[:4], ['/usr/bin/bwrap', '--unshare-all', '--share-net', '--die-with-parent'])
         self.assertEqual(command[-2:], ['--', str(self.script)])
         binds = [(command[i], command[i + 1]) for i, word in enumerate(command)
@@ -166,14 +166,14 @@ class SandboxTests(unittest.TestCase):
 
     def test_missing_bwrap_or_codex_is_reported(self):
         with patch.object(aim.shutil, 'which', return_value=None), self.assertRaisesRegex(RuntimeError, 'bwrap'):
-            aim.codex_sandbox(self.config, self.work)
+            aim.engine_sandbox(self.config, self.work)
         with patch.object(aim.shutil, 'which', side_effect=lambda name, path=None: (
                 '/usr/bin/bwrap' if name == 'bwrap' else None)), self.assertRaisesRegex(RuntimeError, 'Codex'):
-            aim.codex_sandbox(self.config, self.work)
+            aim.engine_sandbox(self.config, self.work)
 
     @unittest.skipUnless(shutil.which('bwrap'), 'bubblewrap is not installed')
     def test_real_sandbox_hides_the_home_and_private_directories(self):
-        command, environment = aim.codex_sandbox(self.config, self.work)
+        command, environment = aim.engine_sandbox(self.config, self.work)
         result = subprocess.run(command + ['--version'], env=environment, capture_output=True, text=True)
         if result.returncode and 'fake-codex' not in result.stdout:
             self.skipTest('bubblewrap cannot create a sandbox here: ' + result.stderr.strip())
@@ -200,7 +200,7 @@ class RunTests(Installation):
         record = self.save_edition('20261217T070000Z', latest=False)
         record['digest']['items'][0]['sources'] = []
         (self.root / 'private/edition-20261217T070000Z-0123abcd.json').write_text(json.dumps(record))
-        with patch.object(aim, 'codex_sandbox', return_value=(['true'], {})), \
+        with patch.object(aim, 'engine_sandbox', return_value=(['true'], {})), \
              patch.object(aim, 'collect_twitter') as twitter:
             code, codex = self.run_main()
         self.assertEqual(code, 1)
@@ -235,7 +235,7 @@ class RunTests(Installation):
         credentials.write_text('{"bearer_token": "FAKE_SECRET"}')
         credentials.chmod(0o600)
         (self.root / 'private/twitter-state.json').write_text('not JSON')
-        with patch.object(aim, 'codex_sandbox', return_value=(['true'], {})), \
+        with patch.object(aim, 'engine_sandbox', return_value=(['true'], {})), \
              patch.object(aim, 'build_opener') as network:
             code, codex = self.run_main('--twitter-credentials', 'twitter.json')
         self.assertEqual(code, 1)
@@ -305,7 +305,7 @@ class RunTests(Installation):
         answer['items'][1]['published_date'] = (first - timedelta(days=1)).isoformat()
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'run_codex', side_effect=fake_codex(answer)), self.assertLogs(level='INFO'):
+             patch.object(aim, 'run_engine', side_effect=fake_codex(answer)), self.assertLogs(level='INFO'):
             complete = aim.bootstrap_month(self.root, max_days=1, now=now)
         self.assertFalse(complete)
         saved = aim.load(self.root / 'private' / ('edition-' + first.strftime('%Y%m%d') + '-retrospective.json'))

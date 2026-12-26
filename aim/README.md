@@ -1,15 +1,15 @@
 # AIM · AI & Maths Watch
 
 AIM publishes an English-language daily digest of research news on AI for
-mathematics. A standalone Python script collects sources, asks the Codex CLI to
-research and synthesize them, and publishes static HTML pages with an archive.
+mathematics. A standalone Python script collects sources, asks an AI agent (the
+Codex CLI by default, or Claude Code) to research and synthesize them, and publishes static HTML pages with an archive.
 
 AIM, AMW and TCW, three sister watch sites, live in [one repository](../README.md) and are
 presented in [this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-tcw/).
 
 ![AIM layout preview built with --demo, with fictional content](docs/screenshot.png)
 
-AIM requires Python 3.11 or later on Linux, the Codex CLI and
+AIM requires Python 3.11 or later on Linux, the Codex CLI or Claude Code, and
 [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`; on Debian:
 `apt install bubblewrap`). The script uses only the standard library. It is
 released under the [MIT licence](../LICENSE).
@@ -36,17 +36,19 @@ the private directory.
 | Key | Meaning | Default |
 |---|---|---|
 | `output_dir` | Public HTML directory | required |
+| `engine` | AI that does the research: `codex` or `claude` | `codex` |
 | `codex_bin` | Codex executable | `codex` in PATH |
-| `model` | Codex model | Codex's own |
+| `claude_bin` | Claude Code executable | `claude` in PATH |
+| `model` | Model of the engine | the engine's own |
 | `extra_path` | Directories added to PATH | `[]` |
-| `timeout_seconds` | Codex timeout, 30 to 7200 | 1800 |
-| `logs_dir` | Codex logs directory | `logs` |
+| `timeout_seconds` | Timeout of a research call, 30 to 7200 | 1800 |
+| `logs_dir` | Research logs directory | `logs` |
 | `twitter.credentials` | X credentials file, see below | none: no X requests |
 | `twitter.monthly_budget_cents` | X budget per calendar month, USD cents | 500 |
 | `twitter.max_posts` | X post reads per research window | 30 |
 
 Each key has a command-line option that overrides it for one run: `--output-dir`,
-`--codex-bin`, `--model`, `--extra-path`, `--timeout-seconds`, `--logs-dir`,
+`--engine`, `--codex-bin`, `--claude-bin`, `--model`, `--extra-path`, `--timeout-seconds`, `--logs-dir`,
 `--twitter-credentials`, `--twitter-monthly-budget` and `--twitter-max-posts`.
 
 ```sh
@@ -58,6 +60,27 @@ install -m 0600 /absolute/path/to/watch-sites/aim/settings.example.json /absolut
 ```
 
 `--demo` writes a fictional `demo.html` without network or model calls.
+
+## Research engines
+
+Both engines run in the same bubblewrap sandbox, with the same prompts, JSON
+schema and validation. Each one sees only the system directories (read-only),
+its own program (read-only), its state directory and a temporary working
+directory; the rest of the home directory and the private directory do not exist
+there.
+
+- **Codex** (`"engine": "codex"`, the default) runs `codex exec` with web search
+  and `--output-schema`. Its state directory is `~/.codex` (or `$CODEX_HOME`).
+- **Claude Code** (`"engine": "claude"`) runs `claude -p` with only the
+  `WebSearch` and `WebFetch` tools, no MCP server, `--json-schema`, and no saved
+  session. Its state directory is `~/.local/state/aim/claude`, not `~/.claude`,
+  which holds your conversations. Sign in once with
+  `CLAUDE_CONFIG_DIR=$HOME/.local/state/aim/claude claude`, or give the cron job
+  `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`. A
+  set `ANTHROPIC_API_KEY` takes precedence over a subscription and is billed per
+  token. Only these variables reach the sandbox.
+
+Web search results in the engine's log feed the lead review, whatever the engine.
 
 ## Daily publication with cron
 

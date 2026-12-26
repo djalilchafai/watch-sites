@@ -63,7 +63,7 @@ class LeadReviewTests(unittest.TestCase):
                 'id': 'lead-1', 'decision': 'included', 'reason': 'Verified repository.',
                 'primary_url': self.primary,
             }]}
-            with patch.object(aim, 'run_codex', return_value=response) as codex:
+            with patch.object(aim, 'run_engine', return_value=response) as codex:
                 digest, pending, reviewed = aim.review_leads(
                     work, {}, 'Find relevant research.', self.digest, leads, [], self.now, work / 'review')
             self.assertIn('primary repository', codex.call_args.args[2])
@@ -112,7 +112,7 @@ class LeadReviewTests(unittest.TestCase):
                 'observed_at': self.now.isoformat(), 'origin': 'github'}
         claim = {'id': 'lead-1', 'decision': 'included', 'primary_url': self.primary, 'reason': 'Verified.'}
         for reviews in ([], [claim]):
-            with self.subTest(reviews=reviews), patch.object(aim, 'run_codex', return_value={
+            with self.subTest(reviews=reviews), patch.object(aim, 'run_engine', return_value={
                     'digest': self.digest, 'reviews': reviews}):
                 work = Path('/unused')
                 digest, pending, decided = aim.review_leads(
