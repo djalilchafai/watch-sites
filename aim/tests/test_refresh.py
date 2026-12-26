@@ -55,6 +55,7 @@ class RefreshTests(unittest.TestCase):
             (root / 'private/edition-20261009T060000Z-12345678.json').write_text(json.dumps(self.record))
             with patch.object(aim, 'source_prompt_entries', return_value=[]), \
                  patch.object(aim, 'collect_bluesky', return_value=[]), \
+                 patch.object(aim, 'collect_mastodon', return_value=[]), \
                  patch.object(aim, 'collect_twitter', return_value=[]):
                 prompt, start, _ = aim.build_prompt(root, self.now, self.record, refresh=True)
             context = json.loads(prompt.split('Research context:\n')[1])

@@ -102,14 +102,22 @@ Codex's JSON answers are validated entry by entry: an entry or a source link
 with invalid data is dropped with a warning in the log, and the rest is
 published. The raw answers are kept with the Codex logs.
 
+The status shown in the header ("Partial coverage") follows rules that the
+program adds to every daily prompt, existing `prompt.md` files included: only a
+concrete failure in the run (an interrupted collection, an exhausted budget, a
+known truncation) makes an edition partial. Standing limitations, such as lab
+pages that need JavaScript, are listed in the coverage notes.
+
 ## Research and options
 
-Before daily or historical synthesis, the script reads configured Bluesky feeds
-through the public API without credentials, including handles in legacy source
-entries. It passes dated posts and collection limitations to Codex. Reads are
-bounded to 10 accounts, 3 pages (300 posts) per account, 10 seconds per request,
-and a 60-second collection budget. Replies, reposts and pinned posts are excluded;
-historical coverage can be incomplete. Failures become coverage gaps and do not
+Before daily or historical synthesis, the script reads configured Bluesky and
+Mastodon feeds through their public APIs without credentials, including handles
+in legacy source entries (`@handle.bsky.social`, `@user@server`). Mastodon pages
+often need JavaScript, which Codex's web search cannot run; the server's API does
+not. It passes dated posts and collection limitations to Codex. Reads are bounded,
+for each network, to 10 accounts, 3 pages (300 Bluesky or 120 Mastodon posts) per
+account, 10 seconds per request, and a 60-second collection budget. Replies,
+reposts, boosts and pinned posts are excluded; historical coverage can be incomplete. Failures become coverage gaps and do not
 stop other research. HTML-only rebuilds make no feed requests.
 
 X collection is optional and uses the official paid API, not browser automation.
@@ -127,7 +135,7 @@ and outside this repository. The script can be run periodically using cron.
 See `--help` for source management, HTML rebuilding, and historical editions.
 
 Default research sources include OpenAI, Anthropic, Google DeepMind, Terence Tao's
-Bluesky and Mastodon accounts, Kevin Buzzard's Xena Bluesky account, Quanta Magazine
+Bluesky and Mastodon accounts, Kevin Buzzard's Xena blog, Quanta Magazine
 (including its Transformation dispatch on mathematics and AI), Nature's mathematics
 news, SCMP's China science coverage, and The Chosun Daily's English industry coverage.
 Selection focuses on AI for mathematical research, including research alliances and
@@ -224,12 +232,17 @@ mathematics announcements and follows them to the underlying paper, proof, data,
 or code where available. It distinguishes lab claims from independent evidence.
 The channel list applies to existing installations as well as new ones.
 
-As an additional discovery channel, daily research checks the public GitHub organizations for enabled Google
-DeepMind and OpenAI X sources. Add an organization URL such as
-`https://github.com/google-deepmind` with `--add-source` to manage it independently
-of X. A disabled organization entry overrides its default pairing. AIM checks
-up to five organizations, reading one page each of recently created public
-repositories and public events for tagged releases. A minimum 48-hour GitHub
+As an additional discovery channel, daily research checks the public GitHub
+organizations of the priority research labs (Google DeepMind, OpenAI, Qwen,
+ByteDance Seed, and so on). Many lab websites need JavaScript, which Codex cannot
+run; their GitHub organizations carry the same releases. Add an organization URL
+such as `https://github.com/leanprover` with `--add-source` to check it too; a
+disabled organization entry removes a lab's organization. AIM checks up to 30
+organizations, reading one page of recently created public repositories and up
+to three pages (300 entries) of public events for tagged releases, without
+credentials: GitHub allows 60 such requests an hour, about two per organization.
+When the limit is reached, collection stops and the coverage notes say how many
+organizations were not checked. A minimum 48-hour GitHub
 lookback catches leads near the daily cutoff. GitHub API failures and collection
 limits appear in the coverage notes. The public events feed may lag
 or omit releases.

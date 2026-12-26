@@ -37,7 +37,9 @@ class LeadReviewTests(unittest.TestCase):
         pages = [io.BytesIO(aim.dumps(page).encode()) for page in ([repo], [release])]
         for page in pages:
             page.headers = {}
-        with patch.object(aim, 'read_sources', return_value=['Google DeepMind — X : @GoogleDeepMind']), \
+        labs = {'Google DeepMind': ('https://deepmind.google/blog/', 'googledeepmind', 'google-deepmind')}
+        with patch.object(aim, 'read_sources', return_value=[]), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
              patch.object(aim, 'urlopen', side_effect=pages) as fetch:
             leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
         self.assertEqual([lead['url'] for lead in leads], [self.primary, release['payload']['release']['html_url']])

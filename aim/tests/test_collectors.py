@@ -1,0 +1,96 @@
+"""Mastodon and GitHub collection, and the status rules added to every daily prompt."""
+import io
+from datetime import datetime, timedelta
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from test_twitter import aim
+
+
+def page(payload, link=''):
+    response = io.BytesIO(aim.dumps(payload).encode())
+    response.headers = {'Link': link}
+    return response
+
+
+class MastodonTests(unittest.TestCase):
+    now = datetime(2026, 12, 26, 8, tzinfo=aim.PARIS)
+
+    def test_legacy_handle_and_profile_url_are_detected(self):
+        sources = ["Terence Tao — blog https://terrytao.wordpress.com/ ; Mathstodon @tao@mathstodon.xyz",
+                   {'id': 'src-000000000001', 'name': 'Example', 'kind': 'mastodon',
+                    'url': 'https://mathstodon.xyz/@Tao', 'notes': '', 'enabled': True},
+                   "Kevin Buzzard — Bluesky @xenaproject.bsky.social"]
+        with patch.object(aim, 'read_sources', return_value=sources):
+            self.assertEqual(aim.mastodon_accounts(Path('/unused')), [('tao', 'mathstodon.xyz')])
+
+    def test_posts_in_window_with_links_and_stop_past_window(self):
+        recent = {'id': '20', 'created_at': '2026-12-26T06:00:00.000Z',
+                  'url': 'https://mathstodon.xyz/@tao/20',
+                  'content': '<p>New paper &amp; code: <a href="https://arxiv.org/abs/2612.00001">arXiv</a> '
+                             '<a href="https://mathstodon.xyz/tags/lean" class="hashtag">#lean</a></p>'}
+        old = dict(recent, id='10', created_at='2026-12-20T06:00:00.000Z', url='https://mathstodon.xyz/@tao/10')
+        with patch.object(aim, 'read_sources', return_value=['Tao — @tao@mathstodon.xyz']), \
+             patch.object(aim, 'urlopen', side_effect=[page({'id': '42'}), page([recent, old])]) as fetch:
+            [result] = aim.collect_mastodon(Path('/unused'), self.now - timedelta(days=1), self.now)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['network'], 'mastodon')
+        [post] = result['posts']
+        self.assertEqual(post['text'], 'New paper & code: arXiv #lean')
+        self.assertEqual(post['linked_sources'], ['https://arxiv.org/abs/2612.00001'])
+        self.assertIn('/api/v1/accounts/42/statuses?', fetch.call_args_list[1].args[0].full_url)
+
+    def test_failure_becomes_a_limitation(self):
+        with patch.object(aim, 'read_sources', return_value=['Tao — @tao@mathstodon.xyz']), \
+             patch.object(aim, 'urlopen', side_effect=OSError):
+            [result] = aim.collect_mastodon(Path('/unused'), self.now - timedelta(days=1), self.now)
+        self.assertEqual(result['status'], 'unavailable')
+        self.assertIn('Collection failed (OSError)', result['limitations'])
+
+
+class GithubTests(unittest.TestCase):
+    now = datetime(2026, 12, 26, 8, tzinfo=aim.PARIS)
+
+    def test_lab_organizations_and_disabled_source(self):
+        disabled = {'id': 'src-000000000002', 'name': 'Qwen', 'kind': 'github',
+                    'url': 'https://github.com/QwenLM', 'notes': '', 'enabled': False}
+        added = {'id': 'src-000000000003', 'name': 'Lean', 'kind': 'github',
+                 'url': 'https://github.com/leanprover', 'notes': '', 'enabled': True}
+        with patch.object(aim, 'read_sources', return_value=[disabled, added]):
+            orgs = aim.github_orgs(Path('/unused'))
+        self.assertIn('bytedance-seed', orgs)
+        self.assertNotIn('qwenlm', orgs)
+        self.assertEqual(orgs[-1], 'leanprover')
+
+    def test_events_are_paginated_within_the_window(self):
+        busy = [{'created_at': '2026-12-26T05:00:00Z', 'type': 'PushEvent'}] * 100
+        older = [{'created_at': '2026-12-20T05:00:00Z', 'type': 'PushEvent'}]
+        labs = {'OpenAI': ('https://openai.com/research/', 'openai', 'openai')}
+        with patch.object(aim, 'read_sources', return_value=[]), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(aim, 'urlopen', side_effect=[page([]), page(busy, 'rel="next"'), page(older)]) as fetch:
+            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+        self.assertEqual((leads, gaps), ([], []))
+        self.assertIn('/orgs/openai/events?per_page=100&page=2', fetch.call_args_list[2].args[0].full_url)
+
+    def test_rate_limit_stops_collection(self):
+        labs = {'A': ('https://a.example/', None, 'a'), 'B': ('https://b.example/', None, 'b')}
+        limit = HTTPError('https://api.github.com/', 403, 'rate limit', {}, None)
+        with patch.object(aim, 'read_sources', return_value=[]), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(aim, 'urlopen', side_effect=limit) as fetch:
+            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(gaps, ['GitHub API rate limit reached; 2 of 2 organizations not checked.'])
+
+
+class StatusRuleTests(unittest.TestCase):
+    def test_standing_limitations_do_not_make_partial(self):
+        self.assertIn('need JavaScript', aim.STATUS_INSTRUCTIONS)
+        self.assertIn('status\nrules below', aim.PROMPT)
+
+
+if __name__ == '__main__':
+    unittest.main()
