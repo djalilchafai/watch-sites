@@ -107,6 +107,12 @@ SOURCES = [
     "Terence Tao — blog What's New https://terrytao.wordpress.com/",
     "Terence Tao — Mastodon https://mathstodon.xyz/@tao",
     "Terence Tao — Bluesky @teorth.bsky.social",
+    "Timothy Gowers — Bluesky @wtgowers.bsky.social",
+    "Daniel Litt — Bluesky @littmath.bsky.social",
+    "Daniel Litt — Mastodon @littmath@mathstodon.xyz",
+    "Lean — Bluesky @lean-lang.org",
+    "Lean — Mastodon @leanprover@functional.cafe",
+    "Epoch AI — Bluesky @epochai.bsky.social",
     "Kevin Buzzard — blog Xena https://xenaproject.wordpress.com/",
     "Simon Frieder — blog https://www.friederrrr.org/blog",
     "Quanta Magazine — https://www.quantamagazine.org/ ; follow Transformation, the weekly dispatch on mathematics and AI, and related research reporting",
@@ -1080,6 +1086,7 @@ def collect_bluesky(root, start, end):
                 feed = payload['feed']
                 if not isinstance(feed, list):
                     raise ValueError('Invalid feed response')
+                newest = None
                 for item in feed:
                     if 'reason' in item:  # Repost timestamp is not the publication date.
                         continue
@@ -1092,6 +1099,7 @@ def collect_bluesky(root, start, end):
                     match = re.fullmatch(r'at://(did:[A-Za-z0-9:._%-]+)/app\.bsky\.feed\.post/([A-Za-z0-9]+)', uri)
                     if not match:
                         raise ValueError('Invalid post URI')
+                    newest = published if newest is None else max(newest, published)
                     if start <= published < end and uri not in seen:
                         text = record['text']
                         if not isinstance(text, str) or len(text) > 10000:
@@ -1117,9 +1125,10 @@ def collect_bluesky(root, start, end):
                             'text': text,
                             'linked_sources': list(dict.fromkeys(links))[:30],
                         })
-                # Do not assume timeline ordering; scan all bounded pages.
+                # Do not assume strict ordering, but stop after a page entirely
+                # older than the window.
                 next_cursor = payload.get('cursor')
-                if not next_cursor:
+                if not next_cursor or (newest is not None and newest < start):
                     result['status'] = 'ok'
                     break
                 if not isinstance(next_cursor, str) or next_cursor == cursor:
@@ -1138,6 +1147,10 @@ MASTODON_HANDLE = re.compile(
     r'(?<![A-Za-z0-9_@.-])@([A-Za-z0-9_]{1,30})@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)')
 
 
+# A profile address, as normalize_source_address detects Mastodon.
+MASTODON_PROFILE = re.compile(r'https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/@([A-Za-z0-9_]{1,30})/?(?=[\s;,)]|$)')
+
+
 def mastodon_accounts(root):
     """(user, server) of the enabled Mastodon sources, including @user@server in legacy entries."""
     accounts = []
@@ -1145,7 +1158,9 @@ def mastodon_accounts(root):
         source = source_view(entry)
         if not source['enabled']:
             continue
-        candidates = MASTODON_HANDLE.findall(source.get('query', ''))
+        query = source.get('query', '')
+        candidates = MASTODON_HANDLE.findall(query)
+        candidates += [(user, server) for server, user in MASTODON_PROFILE.findall(query)]
         if source['kind'] == 'mastodon':
             match = re.fullmatch(r'https://([^/]+)/@([A-Za-z0-9_]{1,30})/?', source['url'])
             if match:

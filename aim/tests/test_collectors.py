@@ -26,6 +26,14 @@ class MastodonTests(unittest.TestCase):
         with patch.object(aim, 'read_sources', return_value=sources):
             self.assertEqual(aim.mastodon_accounts(Path('/unused')), [('tao', 'mathstodon.xyz')])
 
+    def test_profile_addresses_but_not_post_addresses(self):
+        sources = ["Terence Tao — Mastodon https://mathstodon.xyz/@tao",
+                   "Lean — Mastodon https://functional.cafe/@leanprover/ ; official",
+                   "Medium — https://medium.com/@someone/a-post"]
+        with patch.object(aim, 'read_sources', return_value=sources):
+            self.assertEqual(aim.mastodon_accounts(Path('/unused')),
+                             [('tao', 'mathstodon.xyz'), ('leanprover', 'functional.cafe')])
+
     def test_posts_in_window_with_links_and_stop_past_window(self):
         recent = {'id': '20', 'created_at': '2026-12-26T06:00:00.000Z',
                   'url': 'https://mathstodon.xyz/@tao/20',
@@ -48,6 +56,23 @@ class MastodonTests(unittest.TestCase):
             [result] = aim.collect_mastodon(Path('/unused'), self.now - timedelta(days=1), self.now)
         self.assertEqual(result['status'], 'unavailable')
         self.assertIn('Collection failed (OSError)', result['limitations'])
+
+
+class BlueskyTests(unittest.TestCase):
+    now = datetime(2026, 12, 26, 8, tzinfo=aim.PARIS)
+
+    def test_stop_after_a_page_older_than_the_window(self):
+        def post(rkey, day):
+            return {'post': {'uri': 'at://did:plc:abc/app.bsky.feed.post/' + rkey,
+                             'record': {'createdAt': '2026-12-%02dT06:00:00Z' % day, 'text': 'Post ' + rkey}}}
+        pages = [page({'feed': [post('a', 26), post('b', 24)], 'cursor': 'c1'}),
+                 page({'feed': [post('c', 20)], 'cursor': 'c2'})]
+        with patch.object(aim, 'read_sources', return_value=['Epoch AI — Bluesky @epochai.bsky.social']), \
+             patch.object(aim, 'urlopen', side_effect=pages) as fetch:
+            [result] = aim.collect_bluesky(Path('/unused'), self.now - timedelta(days=1), self.now)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual([p['text'] for p in result['posts']], ['Post a'])
 
 
 class GithubTests(unittest.TestCase):

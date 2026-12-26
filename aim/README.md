@@ -112,7 +112,9 @@ pages that need JavaScript, are listed in the coverage notes.
 
 Before daily or historical synthesis, the script reads configured Bluesky and
 Mastodon feeds through their public APIs without credentials, including handles
-in legacy source entries (`@handle.bsky.social`, `@user@server`). Mastodon pages
+in legacy source entries (`@handle.bsky.social`, `@user@server`,
+`https://server/@user`). A Bluesky feed stops after a page entirely older than
+the window. Mastodon pages
 often need JavaScript, which Codex's web search cannot run; the server's API does
 not. It passes dated posts and collection limitations to Codex. Reads are bounded,
 for each network, to 10 accounts, 3 pages (300 Bluesky or 120 Mastodon posts) per
@@ -135,7 +137,9 @@ and outside this repository. The script can be run periodically using cron.
 See `--help` for source management, HTML rebuilding, and historical editions.
 
 Default research sources include OpenAI, Anthropic, Google DeepMind, Terence Tao's
-Bluesky and Mastodon accounts, Kevin Buzzard's Xena blog, Quanta Magazine
+Bluesky and Mastodon accounts, the free Bluesky and Mastodon accounts of Timothy
+Gowers, Daniel Litt, Lean and Epoch AI (besides their X accounts, where they post
+most), Kevin Buzzard's Xena blog, Quanta Magazine
 (including its Transformation dispatch on mathematics and AI), Nature's mathematics
 news, SCMP's China science coverage, and The Chosun Daily's English industry coverage.
 Selection focuses on AI for mathematical research, including research alliances and
