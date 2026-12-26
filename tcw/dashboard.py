@@ -59,7 +59,7 @@ def layer_change(path, changes):
         return ""
     slug = path.split("/", 1)[1]
     if slug not in changes:
-        return '<span class="rm-change" title="Latest net change in reported done layers">No layer change yet</span>'
+        return '<span class="rm-change none" title="No layer change yet" aria-label="No layer change yet">–</span>'
     day, units = changes[slug]
     return (f'<span class="rm-change" title="Latest net change in reported done layers">'
             f'{units:+,} layer{"s" if abs(units) != 1 else ""} · {dated(day)}</span>')
@@ -99,12 +99,12 @@ def links_note(entry):
     if "core" not in entry:
         return ""
     needed_by = entry["needed_by"]
-    count = f"needed by {len(needed_by)} roadmap{'s' if len(needed_by) != 1 else ''}"
+    count = f" · needed by {len(needed_by)}" if needed_by else ""
     tip = ("Core area" if entry["core"] else "Not in a core area") + " · " + (
         "needed by " + ", ".join(needed_by) if needed_by else "no other roadmap cites it in its needs")
     tip = escape(tip, quote=True)
     return (f'<span class="rm-links" title="{tip}" aria-label="{tip}">'
-            f'{"core" if entry["core"] else "not core"} · {count}</span>')
+            f'{"core" if entry["core"] else "not core"}{count}</span>')
 
 
 def inline(text):
@@ -281,6 +281,39 @@ metadata, with what their label says they wait for and how many older ones wait 
 </section>"""
 
 
+def pull_request_groups(submissions):
+    """The pull requests by state, each state named once: Merged #1 #2."""
+    groups = {}
+    for submission in submissions:
+        groups.setdefault(submission["state"], []).append(submission)
+    html = ""
+    for state, members in groups.items():
+        label, color = PR_STATUS[state]
+        chips = ""
+        for submission in members:
+            number = submission["number"]
+            tip = escape(f"#{number} {submission['title']} · {label}", quote=True)
+            chips += f'<a class="pill {color}" href="{ROADMAP_PULLS}/{number}" title="{tip}" aria-label="{tip}">#{number}</a>'
+        html += f'<span class="pr-group {color}"><span class="pr-state">{label}</span>{chips}</span>'
+    return html
+
+
+def is_on_board(entry):
+    submissions = entry["submissions"]
+    return bool(entry["upstream"] and (not submissions or submissions[0]["state"] == "merged"))
+
+
+def column_titles(entries, changes):
+    """Titles of the columns of the list; a column empty in every row has none."""
+    titles = ["Formalization" if any("formalization" in entry for entry in entries) else "",
+              "Pull requests" if any(entry["submissions"] for entry in entries) else "",
+              "Latest layer change" if changes is not None and any(map(is_on_board, entries)) else ""]
+    if not any(titles):
+        return ""
+    return ('<div class="roadmap-head" aria-hidden="true">'
+            + "".join(f"<span>{title}</span>" for title in ["Roadmap", *titles]) + "</div>")
+
+
 def personal_card(entry, changes, private):
     submissions = entry["submissions"]
     label, color = STATUS[entry["status"]] if entry["status"] else PR_STATUS[submissions[0]["state"]]
@@ -288,19 +321,15 @@ def personal_card(entry, changes, private):
     if entry["due"]:
         overdue = label not in ("Done", "Merged", "Closed", "Closed without merge") and date.fromisoformat(entry["due"]) < date.today()
         due = f' <span class="pill {"coral" if overdue else "neutral"}">{"Overdue" if overdue else "Due"} {dated(entry["due"])}</span>'
-    on_board = entry["upstream"] and (not submissions or submissions[0]["state"] == "merged")
+    on_board = is_on_board(entry)
     if on_board:
         title = link(upstream_url(entry["upstream"]), entry["title"])
     elif submissions:
         title = link(f'{ROADMAP_PULLS}/{submissions[0]["number"]}', entry["title"])
     else:
         title = escape(entry["title"])
-    chips = []
-    for submission in submissions:
-        pr_label, pr_color = PR_STATUS[submission["state"]]
-        number = submission["number"]
-        tip = escape(f"#{number} {submission['title']} · {pr_label}", quote=True)
-        chips.append(f'<a class="pill {pr_color}" href="{ROADMAP_PULLS}/{number}" title="{tip}" aria-label="{tip}">#{number}</a>')
+    # Without a status of its own, a roadmap has that of its pull requests, named beside them.
+    status = f'<span class="pill {color}">{label}</span>' if entry["status"] else ""
     extras = ""
     if private:
         milestones = entry["milestones"]
@@ -314,9 +343,9 @@ def personal_card(entry, changes, private):
             extras += f'<p class="notes">{escape(entry["notes"])}</p>'
     extras = f'<div class="rm-extras">{extras}</div>' if extras else ""
     return f"""<article class="roadmap-row">
-<div class="rm-title"><h3>{title}</h3>{category_link(entry)}{links_note(entry)}<span class="pill {color}">{label}</span>{due}</div>
+<div class="rm-title"><h3>{title}</h3>{category_link(entry)}{links_note(entry)}{status}{due}</div>
 {formalization_note(entry)}
-<div class="rm-prs">{"".join(chips)}</div>
+<div class="rm-prs">{pull_request_groups(submissions)}</div>
 {layer_change(entry["upstream"] if on_board else "", changes)}
 {waiting_panel(entry)}{details_panel(entry)}{extras}</article>"""
 
@@ -344,7 +373,7 @@ def personal_section(entries, changes, private, areas):
     return f"""<section id="personal" class="personal-section panel">
 <div class="panel-top"><h2>{"Personal roadmaps" if private else "My roadmaps"}</h2>
 <div class="personal-totals">{private_pill}{totals}{evidence}{area_links(areas)}</div></div>
-<div class="roadmap-list">{rows or '<p>No roadmaps configured.</p>'}</div>
+<div class="roadmap-list">{column_titles(entries, changes)}{rows or '<p>No roadmaps configured.</p>'}</div>
 <p class="formalization-legend">Formalization: share of the roadmap's layers that Tau Ceti reports
 <span class="key done"></span>done. <span class="key partial"></span>Partial layers are shown but not counted.
 Layers vary in size and assessments can lag the code.</p>

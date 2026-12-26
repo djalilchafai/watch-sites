@@ -99,6 +99,14 @@ class TCWTests(unittest.TestCase):
         tcw.last_known_states(later)
         self.assertEqual(later[0]["submissions"][1]["state"], "draft")
 
+    def test_pull_requests_are_grouped_by_state(self):
+        from dashboard import pull_request_groups
+        groups = pull_request_groups([{"number": number, "title": "T", "state": state}
+                                      for number, state in ((1, "merged"), (2, "open"), (3, "merged"))])
+        self.assertEqual(groups.count(">Merged</span>"), 1)
+        self.assertEqual(groups.count(">Open</span>"), 1)
+        self.assertLess(groups.index(">#3</a>"), groups.index(">Open</span>"))
+
     def test_formalization_counts_reported_layers(self):
         from dashboard import formalization_note
         progress = {"schema_version": 3, "rows": [
@@ -263,9 +271,9 @@ class TCWTests(unittest.TestCase):
             self.assertNotIn("core", entries[2])
             self.assertEqual(again[0]["needed_by"], ["Done", "User"])
             from dashboard import links_note
-            self.assertIn("core · needed by 2 roadmaps", links_note(entries[0]))
+            self.assertIn(">core · needed by 2</span>", links_note(entries[0]))
             self.assertIn("needed by Done, User", links_note(entries[0]))
-            self.assertIn("not core · needed by 0 roadmaps", links_note(entries[1]))
+            self.assertIn(">not core</span>", links_note(entries[1]))
             self.assertEqual(links_note(entries[2]), "")
 
     def test_recent_section_groups_by_category(self):
@@ -456,7 +464,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("#5</a> waits for a review · no AI verdict", page)
         self.assertIn("Another roadmap", page)
         self.assertIn("<strong>100%</strong>", page)
-        self.assertIn("core · needed by 1 roadmap</span>", page)
+        self.assertIn("core · needed by 1</span>", page)
 
     def test_each_unavailable_part_returns_1_and_still_writes_the_pages(self):
         cases = {
