@@ -299,8 +299,11 @@ Enabled X sources, including legacy `Name — X : @handle` entries, are collecte
 User IDs and dated posts are cached privately in `private/twitter-state.json`.
 Fully collected intervals are reused, so overlapping daily windows do not reread
 those posts. Replies and reposts are excluded. Requests use five-post pages,
-at most three pages per account and a 60-second collection budget. Account priority
-rotates when the run budget prevents all accounts being checked. Busy accounts,
+at most three pages per account and a 60-second collection budget. Collection is
+breadth first: the first page of every account, then later pages, a round at a
+time, with what is left of the run's post allowance. Busy accounts thus cannot use
+it up before quieter ones are read, and an empty page costs nothing. Account
+priority rotates when the run budget prevents all accounts being checked. Busy accounts,
 pagination caps and skipped accounts are explicitly reported as coverage gaps.
 Partial intervals may be fetched again; the cache does not claim completeness.
 Retained evidence covers at most 40 days / 1,500 posts per account. Historical runs

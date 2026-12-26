@@ -122,6 +122,35 @@ class TwitterTests(unittest.TestCase):
                          {'data': [self.post(str(i + 10)) for i in range(5)], 'meta': {}}]))
         self.assertIn('/username/bob', self.calls[2].full_url)
 
+    def test_first_page_of_every_account_before_later_pages(self):
+        (self.root / 'sources.json').write_text(json.dumps(['Alice — X : @alice', 'Bob — X : @bob']))
+        aim.TWITTER_OPTIONS['max_posts'] = 15
+        result = self.fetch(iter([
+            self.user(), {'data': [self.post(str(i)) for i in range(5)], 'meta': {'next_token': 'a2'}},
+            {'data': {'id': '124', 'username': 'bob'}}, {'data': [self.post('20')], 'meta': {}},
+            {'data': [self.post(str(i + 5)) for i in range(5)], 'meta': {'next_token': 'a3'}}]))
+        urls = [call.full_url for call in self.calls]
+        self.assertIn('/username/bob', urls[2])
+        self.assertIn('pagination_token=a2', urls[4])
+        self.assertEqual(len(urls), 5)  # 11 posts read: too few left for a third page.
+        self.assertEqual(result[1]['status'], 'ok')
+        self.assertEqual(result[0]['status'], 'partial')
+        self.assertEqual(len(result[0]['posts']), 10)
+        self.assertIn('Pagination or post cap reached', result[0]['limitations'])
+
+    def test_rate_limit_on_a_later_page_keeps_first_pages(self):
+        (self.root / 'sources.json').write_text(json.dumps(['Alice — X : @alice', 'Bob — X : @bob']))
+        result = self.fetch(iter([
+            self.user(), {'data': [self.post(str(i)) for i in range(5)], 'meta': {'next_token': 'a2'}},
+            {'data': {'id': '124', 'username': 'bob'}},
+            {'data': [self.post(str(i + 10)) for i in range(5)], 'meta': {'next_token': 'b2'}},
+            HTTPError('https://api.x.com', 429, 'FAKE_SECRET', {}, None)]))
+        self.assertEqual(len(self.calls), 5)
+        self.assertEqual([r['status'] for r in result], ['partial', 'partial'])
+        self.assertIn('Collection stopped (HTTP 429)', result[0]['limitations'])
+        self.assertIn('Collection stopped after HTTP 429; timeline incomplete', result[1]['limitations'])
+        self.assertEqual(len(result[1]['posts']), 5)
+
     def test_auth_failure_stops_all_accounts_without_exposing_response(self):
         (self.root / 'sources.json').write_text(json.dumps(['Alice — X : @alice', 'Bob — X : @bob']))
         result = self.fetch(iter([HTTPError('https://api.x.com', 401, 'FAKE_SECRET', {}, None)]))

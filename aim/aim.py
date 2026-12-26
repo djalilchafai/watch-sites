@@ -579,8 +579,9 @@ or of several priority channels. Standing limitations are reported in coverage b
 do not make an edition partial: pages that need JavaScript or cannot be read, when
 the lab's other first-party channels (GitHub organization, papers, X account,
 targeted searches) were checked; a few sources that could not be read; handles not
-independently authenticated; non-exhaustive access to X; leads left for review in
-a later edition. A source checked without results is an empty result, not a gap.
+independently authenticated; non-exhaustive access to X, including busy X accounts
+cut short by the configured post allowance after their first page; leads left for
+review in a later edition. A source checked without results is an empty result, not a gap.
 When research was otherwise usable, use ok or no_news.
 """
 
@@ -873,6 +874,98 @@ def collect_twitter(root, start, end):
 
     rotation = state['rotation'] % len(handles)
     order = handles[rotation:] + handles[:rotation]
+    # Breadth first: the first page (at most 5 posts) of every account, then the
+    # later pages with what is left of the run's allowance. Busy accounts thus
+    # cannot use it up before quieter ones are read; an empty page costs nothing.
+    progress = {}  # handle: [fetch start, next cursor, cursors seen, pages read]
+
+    def read_page(handle):
+        nonlocal remaining_posts
+        result, account = results[handle], state['accounts'][handle]
+        fetch_start, cursor, seen_cursors, pages = progress[handle]
+        # Small pages give more accounts a chance under a small budget.
+        # X rejects Python's six-digit fractional seconds. Round the
+        # API window outward; filter returned posts to the exact window
+        # below so rounding neither loses evidence nor adds coverage.
+        api_start = fetch_start.astimezone(timezone.utc).replace(microsecond=0)
+        api_end = end.astimezone(timezone.utc)
+        if api_end.microsecond:
+            api_end = api_end.replace(microsecond=0) + timedelta(seconds=1)
+        params = {'max_results': 5, 'exclude': 'replies,retweets',
+                  'start_time': api_start.isoformat().replace('+00:00', 'Z'),
+                  'end_time': api_end.isoformat().replace('+00:00', 'Z'),
+                  'post.fields': 'created_at,text,entities,note_post'}
+        if cursor:
+            params['pagination_token'] = cursor
+        remaining_posts -= 5  # Retain the allowance on uncertain failures.
+        payload = request('users/' + account['id'] + '/tweets', params, 25, True)
+        posts = payload.get('data', [])
+        remaining_posts += 5 - len(posts)
+        known = {p['url'] for p in account['posts']}
+        for post in posts:
+            pid = str(post['id'])
+            published = datetime.fromisoformat(post['created_at'].replace('Z', '+00:00'))
+            note = post.get('note_post') or post.get('note_tweet') or {}
+            text = note.get('text') or post['text']
+            if (not re.fullmatch(r'[0-9]{1,19}', pid) or published.tzinfo is None
+                    or not isinstance(text, str) or len(text) > 10000):
+                raise ValueError()
+            url = 'https://x.com/' + handle + '/status/' + pid
+            if url in known or not start <= published < end:
+                continue
+            links = []
+            entities = note.get('entities') or post.get('entities', {})
+            for link in entities.get('urls', [])[:30]:
+                try:
+                    links.append(safe_url(link.get('unwound_url') or link.get('expanded_url') or link['url']))
+                except (ValueError, KeyError):
+                    pass
+            item = {'url': url, 'created_at': published.isoformat(),
+                    'text': text, 'linked_sources': list(dict.fromkeys(links))}
+            account['posts'].append(item)
+            result['posts'].append(item)
+            known.add(url)
+        save()
+        if payload.get('errors'):
+            raise ValueError()
+        cursor = payload.get('meta', {}).get('next_token')
+        if not cursor:
+            account['ranges'].append([fetch_start.isoformat(), end.isoformat()])
+            result['status'] = 'ok'
+            save()
+            del progress[handle]
+            return
+        if not isinstance(cursor, str) or cursor in seen_cursors:
+            raise ValueError()
+        seen_cursors.add(cursor)
+        progress[handle] = [fetch_start, cursor, seen_cursors, pages + 1]
+        result['status'] = 'partial' if result['posts'] else 'unavailable'
+        if pages + 1 >= 3:
+            del progress[handle]
+            result['limitations'] += ' Pagination or post cap reached; timeline incomplete.'
+
+    def failed(handle, exc, later):
+        """Record a failure; True when the whole collection must stop."""
+        progress.pop(handle, None)
+        result = results[handle]
+        result['status'] = 'partial' if result['posts'] else 'unavailable'
+        reason = ('HTTP ' + str(exc.code)) if isinstance(exc, HTTPError) else type(exc).__name__
+        result['limitations'] += ' Collection stopped (' + reason + '); timeline incomplete.'
+        # No response bodies, tokens or upstream exception text in logs/context.
+        if isinstance(exc, HTTPError) and exc.code in (401, 402, 403, 429):
+            for other in later:
+                if other == handle:
+                    continue
+                if other in progress:  # First page read: only its later pages are missing.
+                    del progress[other]
+                    results[other]['limitations'] += (' Collection stopped after ' + reason
+                                                      + '; timeline incomplete.')
+                else:
+                    results[other]['limitations'] = 'Collection stopped after ' + reason + '; account not fetched.'
+            return True
+        return False
+
+    stopped = False
     for position, handle in enumerate(order):
         result = results[handle]
         account = state['accounts'].setdefault(handle, {'posts': [], 'ranges': []})
@@ -917,77 +1010,25 @@ def collect_twitter(root, start, end):
                     raise ValueError()
                 account['id'] = user['id']
                 save()
-            cursor = None
-            seen_cursors = set()
-            for page in range(3):
-                if remaining_posts < 5:
-                    break
-                # Small pages give more accounts a chance under a small budget.
-                # X rejects Python's six-digit fractional seconds. Round the
-                # API window outward; filter returned posts to the exact window
-                # below so rounding neither loses evidence nor adds coverage.
-                api_start = fetch_start.astimezone(timezone.utc).replace(microsecond=0)
-                api_end = end.astimezone(timezone.utc)
-                if api_end.microsecond:
-                    api_end = api_end.replace(microsecond=0) + timedelta(seconds=1)
-                params = {'max_results': 5, 'exclude': 'replies,retweets',
-                          'start_time': api_start.isoformat().replace('+00:00', 'Z'),
-                          'end_time': api_end.isoformat().replace('+00:00', 'Z'),
-                          'post.fields': 'created_at,text,entities,note_post'}
-                if cursor:
-                    params['pagination_token'] = cursor
-                remaining_posts -= 5  # Retain the allowance on uncertain failures.
-                payload = request('users/' + account['id'] + '/tweets', params, 25, True)
-                posts = payload.get('data', [])
-                remaining_posts += 5 - len(posts)
-                known = {p['url'] for p in account['posts']}
-                for post in posts:
-                    pid = str(post['id'])
-                    published = datetime.fromisoformat(post['created_at'].replace('Z', '+00:00'))
-                    note = post.get('note_post') or post.get('note_tweet') or {}
-                    text = note.get('text') or post['text']
-                    if (not re.fullmatch(r'[0-9]{1,19}', pid) or published.tzinfo is None
-                            or not isinstance(text, str) or len(text) > 10000):
-                        raise ValueError()
-                    url = 'https://x.com/' + handle + '/status/' + pid
-                    if url in known or not start <= published < end:
-                        continue
-                    links = []
-                    entities = note.get('entities') or post.get('entities', {})
-                    for link in entities.get('urls', [])[:30]:
-                        try:
-                            links.append(safe_url(link.get('unwound_url') or link.get('expanded_url') or link['url']))
-                        except (ValueError, KeyError):
-                            pass
-                    item = {'url': url, 'created_at': published.isoformat(),
-                            'text': text, 'linked_sources': list(dict.fromkeys(links))}
-                    account['posts'].append(item)
-                    result['posts'].append(item)
-                    known.add(url)
-                save()
-                if payload.get('errors'):
-                    raise ValueError()
-                cursor = payload.get('meta', {}).get('next_token')
-                if not cursor:
-                    account['ranges'].append([fetch_start.isoformat(), end.isoformat()])
-                    result['status'] = 'ok'
-                    save()
-                    break
-                if not isinstance(cursor, str) or cursor in seen_cursors:
-                    raise ValueError()
-                seen_cursors.add(cursor)
-            if result['status'] != 'ok':
-                result['status'] = 'partial' if result['posts'] else 'unavailable'
-                result['limitations'] += ' Pagination or post cap reached; timeline incomplete.'
+            progress[handle] = [fetch_start, None, set(), 0]
+            read_page(handle)
         except Exception as exc:
-            result['status'] = 'partial' if result['posts'] else 'unavailable'
-            reason = ('HTTP ' + str(exc.code)) if isinstance(exc, HTTPError) else type(exc).__name__
-            result['limitations'] += ' Collection stopped (' + reason + '); timeline incomplete.'
-            # No response bodies, tokens or upstream exception text in logs/context.
-            if isinstance(exc, HTTPError) and exc.code in (401, 402, 403, 429):
-                for other in order[position + 1:]:
-                    results[other]['limitations'] = 'Collection stopped after ' + reason + '; account not fetched.'
+            if failed(handle, exc, order[position + 1:]):
+                stopped = True
                 break
+    # Later pages, a round at a time, with what is left of the allowance.
+    while progress and not stopped and remaining_posts >= 5 and time.monotonic() < deadline:
+        for handle in [h for h in order if h in progress]:
+            if remaining_posts < 5 or time.monotonic() >= deadline:
+                break
+            try:
+                read_page(handle)
+            except Exception as exc:
+                if failed(handle, exc, [h for h in order if h in progress]):
+                    stopped = True
+                    break
+    for handle in progress:
+        results[handle]['limitations'] += ' Pagination or post cap reached; timeline incomplete.'
     save()
     return list(results.values())
 
