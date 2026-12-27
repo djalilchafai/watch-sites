@@ -1,5 +1,6 @@
 """Mastodon and GitHub collection, and the status rules added to every daily prompt."""
 import io
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 import unittest
@@ -95,10 +96,32 @@ class GithubTests(unittest.TestCase):
         labs = {'OpenAI': ('https://openai.com/research/', 'openai', 'openai')}
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
-             patch.object(aim, 'urlopen', side_effect=[page([]), page(busy, 'rel="next"'), page(older)]) as fetch:
+             patch.object(aim, 'urlopen', side_effect=[page(busy, 'rel="next"'), page(older)]) as fetch:
             leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
         self.assertEqual((leads, gaps), ([], []))
-        self.assertIn('/orgs/openai/events?per_page=100&page=2', fetch.call_args_list[2].args[0].full_url)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertIn('/orgs/openai/events?per_page=100&page=2', fetch.call_args_list[1].args[0].full_url)
+
+    def test_new_repositories_and_releases_come_from_the_events(self):
+        events = [
+            {'created_at': '2026-12-26T05:00:00Z', 'type': 'CreateEvent', 'repo': {'name': 'openai/prover'},
+             'payload': {'ref_type': 'repository', 'description': 'A prover'}},
+            {'created_at': '2026-12-26T06:00:00Z', 'type': 'CreateEvent', 'repo': {'name': 'openai/prover'},
+             'payload': {'ref_type': 'branch'}},
+            {'created_at': '2026-12-26T07:00:00Z', 'type': 'ReleaseEvent', 'repo': {'name': 'openai/math'},
+             'payload': {'action': 'published', 'release': {
+                 'html_url': 'https://github.com/openai/math/releases/tag/v1', 'name': 'v1', 'tag_name': 'v1'}}},
+        ]
+        labs = {'OpenAI': ('https://openai.com/research/', 'openai', 'openai')}
+        with patch.object(aim, 'read_sources', return_value=[]), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(aim, 'urlopen', side_effect=[page(events)]):
+            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+        self.assertEqual(gaps, [])
+        self.assertEqual(len(leads), 2)
+        text = json.dumps(leads)
+        self.assertIn('https://github.com/openai/prover', text)
+        self.assertIn('https://github.com/openai/math/releases/tag/v1', text)
 
     def test_rate_limit_stops_collection(self):
         labs = {'A': ('https://a.example/', None, 'a'), 'B': ('https://b.example/', None, 'b')}

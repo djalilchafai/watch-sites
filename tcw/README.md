@@ -82,7 +82,9 @@ of `areas`.
 ## When a source fails
 
 TCW reads two Tau Ceti feeds, a third one for the layers of each roadmap, GitHub
-without authentication and the clone. Each part can fail alone, for example when
+(without authentication unless a token is set: see the
+[main README](../README.md#optional-github-token-aim-and-tcw)) and the clone. A
+merged PR is not read again: it keeps its last known state and title. Each part can fail alone, for example when
 GitHub refuses a request over its anonymous rate limit: TCW then writes both
 pages with what it has, names the missing part on the standard error output and
 exits with status 1. A run where everything was read exits with status 0.

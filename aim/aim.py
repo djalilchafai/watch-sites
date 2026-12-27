@@ -620,7 +620,8 @@ def github_orgs(root):
 
 def github_get(url, timeout):
     """One public GitHub API page: its entries and whether a next page exists."""
-    request = Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'AIM/1.0'})
+    request = watch_common.github_authorize(
+        Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'AIM/1.0'}))
     with urlopen(request, timeout=timeout) as response:
         raw = response.read(2_000_001)
         if len(raw) > 2_000_000:
@@ -633,17 +634,16 @@ def github_get(url, timeout):
 
 
 def collect_github(root, start, end):
-    """Use GitHub's bounded, public repository lists and organization event feeds.
+    """Use GitHub's bounded, public organization event feeds: new repositories and releases.
 
-    Without credentials: GitHub allows 60 requests an hour, about two per organization."""
+    One request per quiet organization. Without a token, GitHub allows 60 requests an hour for the
+    whole machine (watch_common.github_token)."""
     orgs = github_orgs(root)
     leads, gaps = [], []
     deadline = time.monotonic() + 90
     for position, org in enumerate(orgs[:MAX_GITHUB_ORGS]):
         try:
-            for feed, params, pages in (
-                    ('repos', 'type=public&sort=created&direction=desc&per_page=100', 1),
-                    ('events', 'per_page=100', GITHUB_EVENT_PAGES)):
+            for feed, params, pages in (('events', 'per_page=100', GITHUB_EVENT_PAGES),):
                 try:
                     for page in range(1, pages + 1):
                         remaining = deadline - time.monotonic()
@@ -682,11 +682,10 @@ def github_lead(org, feed, entry, start, end):
     timestamp = datetime.fromisoformat(entry['created_at'].replace('Z', '+00:00'))
     if not start <= timestamp <= end:
         return None
-    if feed == 'repos':
-        if entry['fork']:
-            return None
-        name, link = entry['full_name'], entry['html_url']
-        description = entry.get('description') or ''
+    if entry.get('type') == 'CreateEvent' and entry['payload'].get('ref_type') == 'repository':
+        name = entry['repo']['name']
+        link = 'https://github.com/' + name
+        description = entry['payload'].get('description') or ''
         kind = 'Newly created public repository'
     elif entry.get('type') == 'ReleaseEvent' and entry['payload']['action'] == 'published':
         release = entry['payload']['release']

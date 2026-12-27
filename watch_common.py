@@ -6,6 +6,7 @@ from datetime import date, datetime
 import html
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
@@ -43,6 +44,37 @@ def icon(site):
     uri = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
     return (uri, f'<link rel="icon" type="image/png" href="{uri}">',
             f'<img class="brand-icon" src="{uri}" alt="" width="24" height="24">')
+
+
+GITHUB_API = "https://api.github.com/"
+
+
+def github_token():
+    """An optional GitHub token: GITHUB_TOKEN, else ~/.config/watch-sites/github-token (owner-only).
+
+    Everything works without one. Public reads need no permission; with a token, GitHub allows
+    5,000 requests an hour instead of 60 for the whole machine."""
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token:
+        return token
+    config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    path = (config if config.is_absolute() else Path.home() / ".config") / "watch-sites" / "github-token"
+    try:
+        if path.stat().st_mode & 0o077:
+            print(f"warning: {path} is readable by others (chmod 600); ignored", file=sys.stderr)
+            return ""
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def github_authorize(request):
+    """Add the optional token to a request for the GitHub API, and only there: the header is not
+    passed on to a redirect."""
+    token = github_token()
+    if token and request.full_url.startswith(GITHUB_API):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
+    return request
 
 
 def watch_sites(output_dir, current, prefix):

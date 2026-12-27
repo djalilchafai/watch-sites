@@ -46,6 +46,23 @@ Then follow the README of each site you want: [AIM](aim/README.md),
 `aim/aim-cron.sh`, `amw/amw-cron.sh` or `tcw/tcw-cron.sh`, that takes its private
 directory.
 
+### Optional GitHub token (AIM and TCW)
+
+AIM and TCW read GitHub's public API without credentials. GitHub then allows 60
+requests an hour per public IP address, shared by every machine behind it, so
+another program at home can use up the allowance before the cron runs. A token
+raises the limit to 5,000 an hour. Create a fine-grained personal access token
+with access to public repositories only and no permission (read-only), then
+either export it as `GITHUB_TOKEN` or save it alone in an owner-only file:
+
+```sh
+mkdir -p ~/.config/watch-sites
+(umask 077; cat > ~/.config/watch-sites/github-token)   # paste, Enter, Ctrl-D
+```
+
+The token is sent only to `api.github.com`, not on redirects, and never to the
+research engine's sandbox. A file readable by others is ignored with a warning.
+
 ## Tests
 
 ```sh

@@ -54,7 +54,8 @@ def xdg_dir(variable, fallback):
 
 
 def get_json(url):
-    request = Request(url, headers={"User-Agent": "TauCetiWatch/1.0", "Accept": "application/json"})
+    request = watch_common.github_authorize(
+        Request(url, headers={"User-Agent": "TauCetiWatch/1.0", "Accept": "application/json"}))
     with urlopen(request, timeout=20) as response:
         payload = response.read(16 * 1024 * 1024 + 1)
     if len(payload) > 16 * 1024 * 1024:
@@ -187,13 +188,17 @@ def pr_summary(number, data):
 def refresh_submissions(entries, pulls):
     """Read my PR states from GitHub and save them as the last known ones.
 
-    The list of open pull requests has the open ones; only the others are read one by one."""
+    The list of open pull requests has the open ones; a merged one stays merged, with its last known
+    title; only the others are read one by one."""
     found = {pr["number"]: pr for pr in pulls}
-    numbers = sorted({item["number"] for entry in entries for item in entry["submissions"]})
-    absent = [number for number in numbers if number not in found]
+    known = {item["number"]: item for entry in entries for item in entry["submissions"]}
+    numbers = sorted(known)
+    merged = {number for number in numbers if number not in found and known[number]["state"] == "merged"}
+    absent = [number for number in numbers if number not in found and number not in merged]
     with ThreadPoolExecutor(max_workers=4) as pool:
         found.update(zip(absent, pool.map(lambda number: get_json(f"{PR_API}/{number}"), absent)))
-    refreshed = {number: pr_summary(number, found[number]) for number in numbers}
+    refreshed = {number: dict(known[number]) if number in merged else pr_summary(number, found[number])
+                 for number in numbers}
     for entry in entries:
         entry["submissions"] = [refreshed[item["number"]] for item in entry["submissions"]]
         entry["prs_live"] = True

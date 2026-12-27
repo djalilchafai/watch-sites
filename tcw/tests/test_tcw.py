@@ -99,6 +99,15 @@ class TCWTests(unittest.TestCase):
         tcw.last_known_states(later)
         self.assertEqual(later[0]["submissions"][1]["state"], "draft")
 
+    def test_merged_pull_requests_are_not_read_again(self):
+        entry = {"submissions": [{"number": 7, "title": "Done", "state": "merged"},
+                                 {"number": 8, "title": "Shut", "state": "closed"}]}
+        reply = {"number": 8, "title": "Shut", "state": "open", "merged_at": None, "draft": False}
+        with patch.object(tcw, "get_json", return_value=reply) as fetch:
+            tcw.refresh_submissions([entry], [])
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [f"{tcw.PR_API}/8"])
+        self.assertEqual([pr["state"] for pr in entry["submissions"]], ["merged", "open"])
+
     def test_pull_requests_are_grouped_by_state(self):
         from dashboard import pull_request_groups
         groups = pull_request_groups([{"number": number, "title": "T", "state": state}

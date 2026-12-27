@@ -27,25 +27,25 @@ class LeadReviewTests(unittest.TestCase):
         }}) + '\n')
 
     def test_quiet_repository_and_tagged_release_from_github(self):
-        repo = {'created_at': '2026-12-06T04:30:00Z', 'fork': False,
-                'full_name': 'google-deepmind/formal-papers', 'html_url': self.primary,
-                'description': 'Lean 4 formalizations'}
+        repo = {'created_at': '2026-12-06T04:30:00Z', 'type': 'CreateEvent',
+                'repo': {'name': 'google-deepmind/formal-papers'},
+                'payload': {'ref_type': 'repository', 'description': 'Lean 4 formalizations'}}
         release = {'created_at': '2026-12-06T05:30:00Z', 'type': 'ReleaseEvent',
-                   'repo': {'name': repo['full_name']}, 'payload': {'action': 'published', 'release': {
+                   'repo': {'name': 'google-deepmind/formal-papers'}, 'payload': {'action': 'published', 'release': {
                        'html_url': self.primary + '/releases/tag/v1', 'tag_name': 'v1',
                    }}}
-        pages = [io.BytesIO(aim.dumps(page).encode()) for page in ([repo], [release])]
-        for page in pages:
-            page.headers = {}
+        page = io.BytesIO(aim.dumps([release, repo]).encode())
+        page.headers = {}
         labs = {'Google DeepMind': ('https://deepmind.google/blog/', 'googledeepmind', 'google-deepmind')}
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
-             patch.object(aim, 'urlopen', side_effect=pages) as fetch:
+             patch.object(aim, 'urlopen', side_effect=[page]) as fetch:
             leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
-        self.assertEqual([lead['url'] for lead in leads], [self.primary, release['payload']['release']['html_url']])
+        self.assertEqual(sorted(lead['url'] for lead in leads),
+                         sorted([self.primary, release['payload']['release']['html_url']]))
         self.assertEqual(gaps, [])
-        self.assertIn('/orgs/google-deepmind/repos?', fetch.call_args_list[0].args[0].full_url)
-        self.assertIn('/orgs/google-deepmind/events?', fetch.call_args_list[1].args[0].full_url)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertIn('/orgs/google-deepmind/events?', fetch.call_args_list[0].args[0].full_url)
 
     def test_omitted_search_result_reviewed_against_primary_repository(self):
         with tempfile.TemporaryDirectory() as directory:

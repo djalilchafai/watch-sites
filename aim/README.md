@@ -265,9 +265,11 @@ ByteDance Seed, and so on). Many lab websites need JavaScript, which Codex canno
 run; their GitHub organizations carry the same releases. Add an organization URL
 such as `https://github.com/leanprover` with `--add-source` to check it too; a
 disabled organization entry removes a lab's organization. AIM checks up to 30
-organizations, reading one page of recently created public repositories and up
-to three pages (300 entries) of public events for tagged releases, without
-credentials: GitHub allows 60 such requests an hour, about two per organization.
+organizations, reading up to three pages (300 entries) of their public events
+for newly created repositories and tagged releases: one request per quiet
+organization. Without credentials, GitHub allows 60 requests an hour per public
+IP address; an optional token raises it to 5,000 (see the
+[main README](../README.md#optional-github-token-aim-and-tcw)).
 When the limit is reached, collection stops and the coverage notes say how many
 organizations were not checked. A minimum 48-hour GitHub
 lookback catches leads near the daily cutoff. GitHub API failures and collection

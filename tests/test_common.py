@@ -4,6 +4,8 @@ from pathlib import Path
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.request import Request
 
 import watch_common as common
 
@@ -13,6 +15,27 @@ class CommonTests(unittest.TestCase):
         self.assertEqual(common.english_date("2026-12-05"), "5 Dec 2026")
         self.assertEqual(common.english_date(date(2026, 1, 31)), "31 Jan 2026")
         self.assertEqual(common.english_date(datetime(2026, 7, 4, 8, 0)), "4 Jul 2026")
+
+    def test_the_github_token_is_optional_and_sent_only_to_the_api(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {"XDG_CONFIG_HOME": work}, clear=False):
+            os.environ.pop("GITHUB_TOKEN", None)
+            self.assertEqual(common.github_token(), "")
+            request = common.github_authorize(Request("https://api.github.com/orgs/a/events"))
+            self.assertFalse(request.has_header("Authorization"))
+            path = Path(work) / "watch-sites" / "github-token"
+            path.parent.mkdir()
+            path.write_text("secret\n")
+            path.chmod(0o644)
+            self.assertEqual(common.github_token(), "")
+            path.chmod(0o600)
+            self.assertEqual(common.github_token(), "secret")
+            api = common.github_authorize(Request("https://api.github.com/orgs/a/events"))
+            self.assertEqual(api.unredirected_hdrs, {"Authorization": "Bearer secret"})
+            self.assertEqual(api.headers, {})
+            other = common.github_authorize(Request("https://raw.githubusercontent.com/a/b/main/x"))
+            self.assertFalse(other.has_header("Authorization"))
+            with patch.dict(os.environ, {"GITHUB_TOKEN": "from-env"}):
+                self.assertEqual(common.github_token(), "from-env")
 
     def test_each_site_has_its_icon_and_source_link(self):
         for site in ("aim", "amw", "tcw"):
