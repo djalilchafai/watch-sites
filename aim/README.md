@@ -127,8 +127,12 @@ published. The raw answers are kept with the Codex logs.
 
 The header gives the number of entries, or says "No substantive news found",
 and beside it what AIM read itself, channel by channel, as fractions counted by
-the program: for example `GH 15/18 · X 19/19 · BS 6/6 · MA 4/4` (GitHub, X,
-Bluesky, Mastodon; hovering shows the full name and the count in words). Each
+the program: for example `GH 22/22 · Web 24/34 · X 19/19 · BS 6/6 · MA 4/4`
+(GitHub, websites, X, Bluesky, Mastodon; hovering shows the full name and the
+count in words). Web counts the websites of the sources and of the labs that
+answer with readable text without JavaScript, checked by the program just
+before the research; the research receives the list of unreadable ones. It is
+not a record of the pages the research opened. Each
 channel has its colour; a channel not fully read is shown in orange, and a click
 on it lists the organizations or accounts not read, with a link to the coverage
 notes. An

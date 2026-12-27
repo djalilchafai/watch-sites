@@ -177,6 +177,35 @@ class CollectionCountTests(unittest.TestCase):
             aim.validate_record(record)
 
 
+class WebsiteCheckTests(unittest.TestCase):
+    def test_sites_without_readable_text_are_named(self):
+        sources = ["Blog — https://blog.example/ ; notes",
+                   "Tao — Mastodon https://mathstodon.xyz/@tao",
+                   {'id': 'src-0123456789ab', 'name': 'Site', 'kind': 'website',
+                    'url': 'https://site.example/', 'notes': '', 'enabled': True}]
+        labs = {'Lab': ('https://lab.example/', None, None)}
+        pages = {'https://blog.example/': '<p>' + 'word ' * 60 + '</p>',
+                 'https://site.example/': '<script>' + 'word ' * 500 + '</script><div id=app></div>'}
+
+        def fetch(request, timeout):
+            if request.full_url not in pages:
+                raise OSError('refused')
+            response = io.BytesIO(pages[request.full_url].encode())
+            response.__enter__ = lambda: response
+            return response
+        with patch.object(aim, 'read_sources', return_value=sources), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(aim, 'urlopen', side_effect=lambda r, timeout: Page(pages, r)):
+            self.assertEqual(aim.check_websites(Path('/unused')), (3, ['Site', 'Lab']))
+
+
+class Page(io.BytesIO):
+    def __init__(self, pages, request):
+        if request.full_url not in pages:
+            raise OSError('refused')
+        super().__init__(pages[request.full_url].encode())
+
+
 class StatusRuleTests(unittest.TestCase):
     def test_standing_limitations_do_not_make_partial(self):
         self.assertIn('need JavaScript', aim.STATUS_INSTRUCTIONS)

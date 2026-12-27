@@ -33,6 +33,7 @@ from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
@@ -628,6 +629,54 @@ def github_orgs(root):
             if match:
                 orgs[match[1].lower()] = source['enabled']
     return [org for org, enabled in orgs.items() if enabled]
+
+
+WEB_WORDS = 50  # Fewer words without JavaScript: the page needs a browser.
+
+
+def website_list(root):
+    """(name, URL) of the websites to check: the sources' websites, then the labs' pages."""
+    sites = {}
+    for entry in read_sources(root):
+        source = source_view(entry)
+        if not source['enabled']:
+            continue
+        if source['kind'] == 'website':
+            urls = [source['url']]
+        elif source['kind'] == 'legacy':
+            urls = re.findall(r'https://[^\s;,()]+', source['query'])
+        else:
+            continue
+        for url in urls:
+            host = (urlsplit(url).hostname or '').removeprefix('www.')
+            if host in ('x.com', 'twitter.com', 'bsky.app', 'github.com') or MASTODON_PROFILE.fullmatch(url):
+                continue
+            sites.setdefault(url, source['name'])
+    for lab, (website, _, _) in PRIORITY_RESEARCH_CHANNELS.items():
+        sites.setdefault(website, lab)
+    return [(name, url) for url, name in sites.items()]
+
+
+def check_websites(root):
+    """Which websites answer with readable text without JavaScript: (configured, names not readable).
+
+    A check by the program before the research, not a record of what the research opened."""
+    sites = website_list(root)
+
+    def readable(url):
+        try:
+            request = Request(url, headers={'User-Agent': 'Mozilla/5.0 (compatible; AIM/1.0)',
+                                            'Accept': 'text/html,*/*'})
+            with urlopen(request, timeout=10) as response:
+                raw = response.read(3_000_000).decode('utf-8', 'replace')
+        except (OSError, ValueError):
+            return False
+        text = re.sub(r'(?is)<(script|style|noscript)\b.*?</\1>|<[^>]+>', ' ', raw)
+        return len(re.findall(r'\w{2,}', text)) >= WEB_WORDS
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda site: readable(site[1]), sites))
+    return len(sites), [name for (name, _), ok in zip(sites, results) if not ok]
 
 
 def github_get(url, timeout):
@@ -1627,9 +1676,9 @@ h1{font:normal clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif);letter-spacing:-.04em;m
 .channel-popover{position:absolute;top:calc(100% + 6px);left:0;z-index:10;width:max-content;max-width:min(300px,80vw);
  padding:9px 11px;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;
  box-shadow:0 4px 14px rgba(0,0,0,.12);color:var(--ink,#222);font-size:12px;line-height:1.5}
-.channel-github::before,.channel-x::before,.channel-bluesky::before,.channel-mastodon::before{
+.channel-github::before,.channel-web::before,.channel-x::before,.channel-bluesky::before,.channel-mastodon::before{
  content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
-.channel-github::before{background:#2da44e}.channel-x::before{background:#333}
+.channel-github::before{background:#2da44e}.channel-web::before{background:#0d9488}.channel-x::before{background:#333}
 .channel-bluesky::before{background:#1185fe}.channel-mastodon::before{background:#6364ff}
 .section-header{display:flex;justify-content:space-between;align-items:center;gap:8px;
  flex-wrap:wrap;margin:0 0 8px}
@@ -2148,7 +2197,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         chips = []
         for name, read, total, missing in collection:
             label, unit = CHANNEL_LABELS[name]
-            full = f'{name}: {read} of {total} {unit} read'
+            full = f'{name}: {read} of {total} {unit}'
             chip = label + ' ' + str(read) + '/' + str(total)
             if read == total:
                 chips.append('<abbr class="channel channel-' + name.lower() + '" title="' + e(full, quote=True)
@@ -2158,7 +2207,8 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
             names = ', '.join(missing) if missing else 'not recorded'
             chips.append('<details class="channel-more"><summary class="channel channel-' + name.lower()
                          + ' channel-short" title="' + e(full + '. Click for details.', quote=True) + '">'
-                         + chip + '</summary><div class="channel-popover">' + e(full) + '.<br>Not read: '
+                         + chip + '</summary><div class="channel-popover">' + e(full) + '.<br>'
+                         + ('Not readable: ' if name == 'Web' else 'Not read: ')
                          + e(names) + '.<br><a href="#coverage">Coverage notes</a></div></details>')
         channels = ''.join(chips)
         if digest["status"] == "partial":
@@ -2458,6 +2508,15 @@ def merge_refresh(digest, editions):
     return digest
 
 
+def website_check(root):
+    """For the prompt and the page: the websites the program could not read without JavaScript."""
+    total, missing = check_websites(root)
+    return {'counts': (total, missing),
+            'unreadable_without_javascript': missing,
+            'note': 'Checked by the program just before this research; other first-party channels '
+                    'of these labs (GitHub organizations, papers, X accounts) remain available.'}
+
+
 def build_prompt(root, now, previous, refresh=False):
     sources = source_prompt_entries(root)
     last = datetime.fromisoformat(previous.get("window_end", previous["generated_at"])) if previous else now - timedelta(days=1)
@@ -2484,6 +2543,7 @@ def build_prompt(root, now, previous, refresh=False):
                "official_research_channels": {lab: urls[0] for lab, urls in PRIORITY_RESEARCH_CHANNELS.items()},
                "direct_social_feeds": collect_bluesky(root, start, now) + collect_mastodon(root, start, now),
                "direct_x_feeds": collect_twitter(root, start, now),
+               "website_check": website_check(root),
                "output_language": "English (en)"}
     if refresh:
         context['refresh_instructions'] = (
@@ -2984,23 +3044,26 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, logbase):
     return digest, pending, decisions
 
 
-CHANNELS = ('GitHub', 'X', 'Bluesky', 'Mastodon')
+CHANNELS = ('GitHub', 'Web', 'X', 'Bluesky', 'Mastodon')
 MAX_MISSING = 30
 # Short labels on the page; the full name shows on hover.
-CHANNEL_LABELS = {'GitHub': ('GH', 'organizations'), 'X': ('X', 'accounts'),
-                  'Bluesky': ('BS', 'accounts'), 'Mastodon': ('MA', 'accounts')}
+CHANNEL_LABELS = {'GitHub': ('GH', 'organizations read'),
+                  'Web': ('Web', 'websites readable without JavaScript, checked by the program before '
+                                 'the research (not a record of the pages the research opened)'),
+                  'X': ('X', 'accounts read'), 'Bluesky': ('BS', 'accounts read'),
+                  'Mastodon': ('MA', 'accounts read')}
 
 
-def collection_counts(github, social_feeds, x_feeds):
+def collection_counts(github, social_feeds, x_feeds, web=(0, [])):
     """What AIM read itself, by channel: [name, read, configured, names not read]. Counted by the
     program, not judged by the model. An account cut short after its first page counts as read;
-    X appears only when credentials are configured. github is (configured, names not checked)."""
-    total, missing = github
-    counts = [['GitHub', total - len(missing), total, missing[:MAX_MISSING]]] if total else []
+    X appears only when credentials are configured. github and web are (configured, names missing)."""
+    counts = [[name, total - len(missing), total, missing[:MAX_MISSING]]
+              for name, (total, missing) in (('GitHub', github), ('Web', web)) if total]
     feeds = {'X': x_feeds if TWITTER_OPTIONS['credentials'] else [],
              'Bluesky': [f for f in social_feeds if f['network'] == 'bluesky'],
              'Mastodon': [f for f in social_feeds if f['network'] == 'mastodon']}
-    for name in CHANNELS[1:]:
+    for name in feeds:
         if feeds[name]:
             missing = [f['actor'] for f in feeds[name] if f['status'] == 'unavailable']
             counts.append([name, len(feeds[name]) - len(missing), len(feeds[name]), missing[:MAX_MISSING]])
@@ -3066,7 +3129,8 @@ def update(root, refresh=False):
     record = {"generated_at": now.isoformat(), "window_start": start.isoformat(),
               "archive": stem + ".html", "digest": digest,
               "pending_leads": pending, "lead_reviews": decisions,
-              "collection": collection_counts(github_checked, context['direct_social_feeds'], x_feeds)}
+              "collection": collection_counts(github_checked, context['direct_social_feeds'], x_feeds,
+                                              context['website_check']['counts'])}
     validate_record(record)
     # The research is saved first; the public index is replaced last.
     atomic_write(root / "private" / ("edition-" + stem + ".json"), dumps(record))
