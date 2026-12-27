@@ -280,8 +280,12 @@ for newly created repositories and tagged releases: one request per quiet
 organization. Without credentials, GitHub allows 60 requests an hour per public
 IP address; an optional token raises it to 5,000 (see the
 [main README](../README.md#optional-github-token-aim-and-tcw)).
-When the limit is reached, collection stops and the coverage notes say how many
-organizations were not checked. A minimum 48-hour GitHub
+The list is ordered on purpose, and the order is the priority: the
+organizations of the lab table in `aim.py`, in its order, then those added as
+sources, in theirs. When the limit is reached, collection stops there: the last
+organizations are the ones skipped, the coverage notes and the orange GitHub
+chip name them. To give an organization priority, move it up; the order does not
+rotate from day to day. A minimum 48-hour GitHub
 lookback catches leads near the daily cutoff. GitHub API failures and collection
 limits appear in the coverage notes. The public events feed may lag
 or omit releases.

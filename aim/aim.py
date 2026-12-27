@@ -604,7 +604,8 @@ MAX_GITHUB_ORGS = 30
 
 
 def github_orgs(root):
-    """The organizations of the priority labs, then those of the sources.
+    """The organizations of the priority labs, then those of the sources, in this order, which is
+    the priority: when GitHub's limit is reached, the last ones are skipped (no rotation).
 
     A disabled organization entry in the sources removes a lab's organization."""
     orgs = {org: True for _, _, org in PRIORITY_RESEARCH_CHANNELS.values() if org}
