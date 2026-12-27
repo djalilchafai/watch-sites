@@ -1,7 +1,7 @@
 """Regression checks for quiet releases and surfaced but omitted leads."""
 import io
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 import unittest
@@ -40,7 +40,7 @@ class LeadReviewTests(unittest.TestCase):
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
              patch.object(aim, 'urlopen', side_effect=[page]) as fetch:
-            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
+            leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
         self.assertEqual(sorted(lead['url'] for lead in leads),
                          sorted([self.primary, release['payload']['release']['html_url']]))
         self.assertEqual(gaps, [])

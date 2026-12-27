@@ -125,11 +125,19 @@ Codex's JSON answers are validated entry by entry: an entry or a source link
 with invalid data is dropped with a warning in the log, and the rest is
 published. The raw answers are kept with the Codex logs.
 
-The status shown in the header ("Partial coverage") follows rules that the
-program adds to every daily prompt, existing `prompt.md` files included: only a
-concrete failure in the run (an interrupted collection, an exhausted budget, a
-known truncation) makes an edition partial. Standing limitations, such as lab
-pages that need JavaScript, are listed in the coverage notes.
+The header gives the number of entries, or says "No substantive news found",
+and beside it what AIM read itself, channel by channel, as fractions counted by
+the program: for example `GH 15/18 · X 19/19 · BS 6/6 · MA 4/4` (GitHub, X,
+Bluesky, Mastodon; hovering shows the full name and the count in words). Each
+channel has its colour; a channel not fully read is shown in orange. An
+account cut short after its first page counts as read; X appears only when
+credentials are configured. When the model judges the research itself limited,
+a "Limited" mark links to the coverage notes. It follows
+rules that the program adds to every daily prompt, existing `prompt.md` files
+included: only a concrete failure in the run (an interrupted collection, an
+exhausted budget, a known truncation) counts. Standing limitations, such as lab
+pages that need JavaScript, are listed in the coverage notes. Editions saved
+before these counts keep their former badge ("Partial coverage").
 
 ## Research and options
 

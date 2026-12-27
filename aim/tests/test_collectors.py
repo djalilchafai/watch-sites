@@ -1,7 +1,7 @@
 """Mastodon and GitHub collection, and the status rules added to every daily prompt."""
 import io
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -97,7 +97,7 @@ class GithubTests(unittest.TestCase):
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
              patch.object(aim, 'urlopen', side_effect=[page(busy, 'rel="next"'), page(older)]) as fetch:
-            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+            leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
         self.assertEqual((leads, gaps), ([], []))
         self.assertEqual(fetch.call_count, 2)
         self.assertIn('/orgs/openai/events?per_page=100&page=2', fetch.call_args_list[1].args[0].full_url)
@@ -116,7 +116,7 @@ class GithubTests(unittest.TestCase):
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
              patch.object(aim, 'urlopen', side_effect=[page(events)]):
-            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+            leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
         self.assertEqual(gaps, [])
         self.assertEqual(len(leads), 2)
         text = json.dumps(leads)
@@ -129,9 +129,50 @@ class GithubTests(unittest.TestCase):
         with patch.object(aim, 'read_sources', return_value=[]), \
              patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
              patch.object(aim, 'urlopen', side_effect=limit) as fetch:
-            leads, gaps = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
+            leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(gaps, ['GitHub API rate limit reached; 2 of 2 organizations not checked.'])
+
+
+class CollectionCountTests(unittest.TestCase):
+    def test_github_counts_checked_organizations(self):
+        labs = {'A': ('https://a.example/', None, 'a'), 'B': ('https://b.example/', None, 'b')}
+        limit = HTTPError('https://api.github.com/', 403, 'rate limit', {}, None)
+        with patch.object(aim, 'read_sources', return_value=[]), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(aim, 'urlopen', side_effect=[page([]), limit]):
+            _, _, checked = aim.collect_github(Path('/unused'), datetime(2026, 12, 25, tzinfo=timezone.utc),
+                                               datetime(2026, 12, 27, tzinfo=timezone.utc))
+        self.assertEqual(checked, (1, 2))
+
+    def test_counts_by_channel(self):
+        social = [{'network': 'bluesky', 'actor': 'a', 'status': 'ok'},
+                  {'network': 'bluesky', 'actor': 'b', 'status': 'unavailable'},
+                  {'network': 'mastodon', 'actor': 'c', 'status': 'partial'}]
+        x = [{'actor': 'd', 'status': 'unavailable'}]
+        with patch.dict(aim.TWITTER_OPTIONS, credentials=None):
+            self.assertEqual(aim.collection_counts((15, 18), social, x),
+                             [['GitHub', 15, 18], ['Bluesky', 1, 2], ['Mastodon', 1, 1]])
+        with patch.dict(aim.TWITTER_OPTIONS, credentials='/x.json'):
+            self.assertIn(['X', 0, 1], aim.collection_counts((0, 0), social, x))
+
+    def test_page_shows_counts_instead_of_partial(self):
+        digest = aim.demo_digest()
+        digest['status'] = 'partial'
+        now = datetime(2026, 12, 18, 8, tzinfo=aim.PARIS)
+        name = '20261218T070000Z-0123abcd.html'
+        text = aim.page(digest, now, now, [name], current_archive=name,
+                        collection=[['GitHub', 15, 18], ['X', 19, 19]])
+        self.assertNotIn('Partial coverage', text)
+        self.assertNotIn('News found', text)
+        self.assertIn('channel-github channel-short" title="GitHub: 15 of 18 organizations read">GH 15/18', text)
+        self.assertIn('title="X: 19 of 19 accounts read">X 19/19', text)
+        self.assertIn('>Limited</a>', text)
+        self.assertIn('Partial coverage', aim.page(digest, now, now, [name], current_archive=name))
+        record = {'generated_at': now.isoformat(), 'window_start': now.isoformat(), 'archive': name,
+                  'digest': dict(digest, status='ok'), 'collection': [['GitHub', 19, 18]]}
+        with self.assertRaises(ValueError):
+            aim.validate_record(record)
 
 
 class StatusRuleTests(unittest.TestCase):

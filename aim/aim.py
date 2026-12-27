@@ -635,13 +635,16 @@ def github_get(url, timeout):
 
 def collect_github(root, start, end):
     """Use GitHub's bounded, public organization event feeds: new repositories and releases.
+    Returns the leads, the gaps and (organizations checked, organizations configured).
 
     One request per quiet organization. Without a token, GitHub allows 60 requests an hour for the
     whole machine (watch_common.github_token)."""
     orgs = github_orgs(root)
     leads, gaps = [], []
+    checked = 0
     deadline = time.monotonic() + 90
     for position, org in enumerate(orgs[:MAX_GITHUB_ORGS]):
+        before = len(gaps)
         try:
             for feed, params, pages in (('events', 'per_page=100', GITHUB_EVENT_PAGES),):
                 try:
@@ -668,13 +671,14 @@ def collect_github(root, start, end):
                     gaps.append(f'GitHub {org} {feed} request returned HTTP {exc.code}.')
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     gaps.append(f'GitHub {org} {feed} could not be fully checked.')
+            checked += len(gaps) == before
         except HTTPError:
             gaps.append('GitHub API rate limit reached; %d of %d organizations not checked.'
                         % (len(orgs[:MAX_GITHUB_ORGS]) - position, len(orgs)))
             break
     if len(orgs) > MAX_GITHUB_ORGS:
         gaps.append(f'GitHub collection reached the {MAX_GITHUB_ORGS}-organization limit.')
-    return leads, gaps
+    return leads, gaps, (checked, len(orgs))
 
 
 def github_lead(org, feed, entry, start, end):
@@ -1597,6 +1601,15 @@ h1{font:normal clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif);letter-spacing:-.04em;m
  border:1px solid var(--line-strong);color:var(--accent);background:var(--tint);border-radius:30px;padding:4px 10px}
 .status::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
 .status-partial,.status-failed{background:#fff4e7;border-color:#e8ccb0;color:#865015}
+.channels{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px}
+.channels-label{color:var(--muted);text-decoration:none}
+.channel{border:1px solid var(--line-strong);border-radius:30px;padding:3px 9px;color:var(--muted);
+ text-decoration:none;cursor:help}
+.channel-short{background:#fff4e7;border-color:#e8ccb0;color:#865015}
+.channel-github::before,.channel-x::before,.channel-bluesky::before,.channel-mastodon::before{
+ content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.channel-github::before{background:#2da44e}.channel-x::before{background:#333}
+.channel-bluesky::before{background:#1185fe}.channel-mastodon::before{background:#6364ff}
 .section-header{display:flex;justify-content:space-between;align-items:center;gap:8px;
  flex-wrap:wrap;margin:0 0 8px}
 .section-header h2{margin:0;font-size:13px;font-weight:400;color:var(--muted)}
@@ -1718,7 +1731,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  .month-layout{grid-template-columns:1fr}.calendar-card{max-width:340px}}
 @media(max-width:640px){
  .shell{padding-left:20px;padding-right:20px}.nav{font-size:11px}.hero{padding:12px 0 6px}
- .edition-meta{margin-top:18px;gap:8px 15px}.status{font-size:10px}
+ .edition-meta{margin-top:18px;gap:8px 15px}.status{font-size:10px}.channels{flex-basis:100%}
  .notice-summary{padding:10px 12px;gap:9px}.notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 /* On phones: the name and the sister sites, then the date, search and arrows. */
 @media(max-width:480px){
@@ -2079,7 +2092,8 @@ def browse_page(records, names, demo=False, sites=''):
 
 
 def page(digest, generated, start, archive_names, archive=False, demo=False,
-         current_archive=None, window_end=None, retrospective=False, edition_date=None, sites=''):
+         current_archive=None, window_end=None, retrospective=False, edition_date=None, sites='',
+         collection=None):
     """Render trusted structure and escaped plain text; MathJax only if there is a formula."""
     e = html.escape
     title = "AI and Mathematics Research Watch"
@@ -2092,6 +2106,24 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
     status_labels = {"ok": "News found", "no_news": "No substantive news found",
                      "partial": "Partial coverage", "failed": "Research unavailable"}
     status_label = "Layout preview" if demo else status_labels[digest["status"]]
+    status_class = digest["status"]
+    channels = ''
+    if collection is not None:
+        # Counted coverage replaces the single "partial" badge: the badge says what was found,
+        # the channels what was read, and the model's own reservation links to its notes.
+        if digest["status"] == "partial":
+            status_label, status_class = ("News found", "ok") if digest["items"] else (
+                "No substantive news found", "no_news")
+        channels = ''.join(
+            '<abbr class="channel channel-' + name.lower() + (' channel-short' if read < total else '')
+            + '" title="' + e(f'{name}: {read} of {total} {CHANNEL_LABELS[name][1]} read', quote=True) + '">'
+            + CHANNEL_LABELS[name][0] + ' ' + str(read) + '/' + str(total) + '</abbr>'
+            for name, read, total in collection)
+        if digest["status"] == "partial":
+            channels += ('<a class="channel channel-short" href="#coverage" '
+                         'title="Research limited: see the coverage notes">Limited</a>')
+        channels = ('<span class="channels"><a href="#coverage" class="channels-label">Read:</a>'
+                    + channels + '</span>')
     count = len(digest["items"])
     source_count = len({source["url"] for item in digest["items"] for source in item["sources"]})
     home = "../index.html" if archive else "index.html"
@@ -2145,8 +2177,10 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         + str(source_count) + (' linked source' if source_count == 1 else ' linked sources')
         if count else 'No entries in this edition') + '</h2>',
         '<div class="edition-meta">',
-        '<span class="status status-' + e(digest["status"], quote=True) + '">' + e(status_label) + '</span>',
-        '</div>',
+        # The number of entries already says that news was found: the badge is kept for the other cases.
+        ('' if status_label == "News found" else
+         '<span class="status status-' + e(status_class, quote=True) + '">' + e(status_label) + '</span>'),
+        '</div>', channels,
         '<div class="controls" data-panel-controls hidden>',
         '<button type="button" data-open="true" aria-controls="stories">Expand all</button>',
         '<button type="button" data-open="false" aria-controls="stories">Collapse all</button>',
@@ -2252,6 +2286,11 @@ def validate_record(record):
     validate_digest(record['digest'], generated.astimezone(PARIS).date())
     if record['digest']['status'] == 'failed':
         raise ValueError("A failed research run cannot be republished")
+    collection = record.get('collection', [])
+    if not isinstance(collection, list) or not all(
+            isinstance(c, list) and len(c) == 3 and c[0] in CHANNELS
+            and all(type(n) is int for n in c[1:]) and 0 <= c[1] <= c[2] for c in collection):
+        raise ValueError("collection must list [channel, read, configured]")
     if record.get('retrospective'):
         validate_history_record(record)
     elif record['archive'].endswith('-retrospective.html'):
@@ -2266,7 +2305,8 @@ def record_page(record, archive_names, archive, sites=''):
                    "edition_date": date.fromisoformat(record["edition_date"]), "retrospective": True}
     return page(record['digest'], datetime.fromisoformat(record['generated_at']).astimezone(PARIS),
                 datetime.fromisoformat(record['window_start']).astimezone(PARIS), archive_names,
-                archive=archive, current_archive=record['archive'], sites=sites, **options)
+                archive=archive, current_archive=record['archive'], sites=sites,
+                collection=record.get('collection'), **options)
 
 
 def saved_editions(root):
@@ -2415,7 +2455,7 @@ def build_prompt(root, now, previous, refresh=False):
     discovery_instruction = ("\nFollow up on named, in-scope projects from search results. Open their "
                              "primary sources and check for quiet repository releases.\n")
     return (prompt + SOCIAL_RESEARCH_INSTRUCTIONS + RESEARCH_PRIORITY_INSTRUCTIONS
-            + STATUS_INSTRUCTIONS + discovery_instruction + language_instruction + dumps(context)), start, context['direct_x_feeds']
+            + STATUS_INSTRUCTIONS + discovery_instruction + language_instruction + dumps(context)), start, context
 
 
 def previous_month(day):
@@ -2900,6 +2940,26 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, logbase):
     return digest, pending, decisions
 
 
+CHANNELS = ('GitHub', 'X', 'Bluesky', 'Mastodon')
+# Short labels on the page; the full name shows on hover.
+CHANNEL_LABELS = {'GitHub': ('GH', 'organizations'), 'X': ('X', 'accounts'),
+                  'Bluesky': ('BS', 'accounts'), 'Mastodon': ('MA', 'accounts')}
+
+
+def collection_counts(github, social_feeds, x_feeds):
+    """What AIM read itself, by channel: [name, read, configured]. Counted by the program, not
+    judged by the model. An account cut short after its first page counts as read; X appears only
+    when credentials are configured."""
+    counts = [['GitHub', *github]] if github[1] else []
+    feeds = {'X': x_feeds if TWITTER_OPTIONS['credentials'] else [],
+             'Bluesky': [f for f in social_feeds if f['network'] == 'bluesky'],
+             'Mastodon': [f for f in social_feeds if f['network'] == 'mastodon']}
+    for name in CHANNELS[1:]:
+        if feeds[name]:
+            counts.append([name, sum(f['status'] != 'unavailable' for f in feeds[name]), len(feeds[name])])
+    return counts
+
+
 def update(root, refresh=False):
     now = datetime.now(PARIS)
     config = runtime_config(root)
@@ -2912,10 +2972,11 @@ def update(root, refresh=False):
         logging.info("A valid edition already exists today; no Codex call. "
                      "Use --force to run the research again")
         return
-    prompt, start, x_feeds = build_prompt(root, now, previous, refresh=refresh)
+    prompt, start, context = build_prompt(root, now, previous, refresh=refresh)
+    x_feeds = context['direct_x_feeds']
     # Repository creation can precede indexing, public visibility, or discussion.
     github_start = min(start, now - GITHUB_LOOKBACK)
-    github_leads, github_gaps = collect_github(root, github_start, now)
+    github_leads, github_gaps, github_checked = collect_github(root, github_start, now)
     if previous and not refresh:
         resolved = {source['url'].rstrip('/') for item in previous['digest']['items'] for source in item['sources']}
         resolved.update(review['url'].rstrip('/') for review in previous.get('lead_reviews', []))
@@ -2957,7 +3018,8 @@ def update(root, refresh=False):
     # No mechanical deduplication: corrections may reuse the same URLs.
     record = {"generated_at": now.isoformat(), "window_start": start.isoformat(),
               "archive": stem + ".html", "digest": digest,
-              "pending_leads": pending, "lead_reviews": decisions}
+              "pending_leads": pending, "lead_reviews": decisions,
+              "collection": collection_counts(github_checked, context['direct_social_feeds'], x_feeds)}
     validate_record(record)
     # The research is saved first; the public index is replaced last.
     atomic_write(root / "private" / ("edition-" + stem + ".json"), dumps(record))

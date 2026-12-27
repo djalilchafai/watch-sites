@@ -48,7 +48,7 @@ class Installation(unittest.TestCase):
         """A research run whose network collectors and Codex are stubs."""
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'collect_github', return_value=([], [])), \
+             patch.object(aim, 'collect_github', return_value=([], [], (0, 0))), \
              patch.object(aim, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
             code = aim.main(self.common + list(options))
         return code, codex
@@ -223,7 +223,7 @@ class RunTests(Installation):
             page = (self.public / 'index.html').read_text()
             self.assertIn('Example: a new proof', page)
             record = aim.load(self.root / 'private/latest.json')
-            self.assertEqual(sorted(record), ['archive', 'digest', 'generated_at', 'lead_reviews',
+            self.assertEqual(sorted(record), ['archive', 'collection', 'digest', 'generated_at', 'lead_reviews',
                                               'pending_leads', 'window_start'])
             self.assertFalse((self.root / 'private/last_attempt.json').exists())
             self.assertEqual([p.name for p in (self.root / 'private').iterdir() if p.is_dir()], [])
