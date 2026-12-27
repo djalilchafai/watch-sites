@@ -1690,7 +1690,8 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
 .utility>summary .toggle-icon{width:24px;height:24px;font-size:19px}
 .utility-body{padding:0 0 12px;font-size:13px;color:var(--muted)}
 .utility-more{color:var(--ink);font-weight:600}
-.utility>summary.footer-line{font-size:12px;font-weight:400;color:var(--muted);line-height:1.8}
+.utility>summary.footer-line{font-size:12px;font-weight:400;color:var(--muted);line-height:1.8;padding:0}
+.footer-line .toggle-icon{height:21px}
 .supplement{margin-bottom:24px}
 .about-line{margin:12px 0 0;font-size:12px;line-height:1.8;color:var(--muted)}
 .about-line strong{font-weight:600}
