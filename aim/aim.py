@@ -1684,6 +1684,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
 /* Coverage and limitations, footer. */
 .supplement{margin-top:14px;border-top:1px solid var(--line)}
 .utility{border-bottom:1px solid var(--line)}
+#coverage{border-bottom:0}
 .utility>summary{display:flex;align-items:center;justify-content:space-between;gap:20px;
  padding:11px 0;font-size:13px;font-weight:650}
 .utility>summary .toggle-icon{width:24px;height:24px;font-size:19px}
@@ -1911,8 +1912,8 @@ def item_anchor(item, number):
 
 GITHUB_LINK = watch_common.source_link("aim")
 # The footer, as in AMW and TCW: what the site is; its source code and generation time.
-ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors:</strong> it tries to record '
-         'public posting dates and does not assess correctness or priority of results.')
+ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors. Tries to record public posting '
+         'dates and does not assess correctness or priority of results.</strong>')
 
 
 def generation_line(generated):
