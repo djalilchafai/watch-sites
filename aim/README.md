@@ -174,7 +174,9 @@ Bluesky and Mastodon accounts, the free Bluesky and Mastodon accounts of Timothy
 Gowers, Daniel Litt, Lean and Epoch AI (besides their X accounts, where they post
 most), Kevin Buzzard's Xena blog, Quanta Magazine
 (including its Transformation dispatch on mathematics and AI), Nature's mathematics
-news, SCMP's China science coverage, and The Chosun Daily's English industry coverage.
+news, SCMP's China science coverage, The Chosun Daily's English industry coverage,
+and the benchmarks of AI for mathematics: First Proof, Epoch AI's FrontierMath,
+MathArena, PutnamBench and the Erdős Problems site.
 Selection focuses on AI for mathematical research, including research alliances and
 institutional initiatives, with announcements checked against primary sources.
 These defaults apply to newly initialized installations; existing `sources.json`

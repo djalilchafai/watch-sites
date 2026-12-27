@@ -118,6 +118,12 @@ SOURCES = [
     "Epoch AI — Bluesky @epochai.bsky.social",
     "Kevin Buzzard — blog Xena https://xenaproject.wordpress.com/",
     "Simon Frieder — blog https://www.friederrrr.org/blog",
+    # Benchmarks of AI for mathematics: leaderboards and results.
+    "First Proof — research-level problems posed by mathematicians, and AI results https://1stproof.org/",
+    "Epoch AI — FrontierMath benchmark and leaderboard https://epoch.ai/benchmarks/frontiermath",
+    "MathArena — evaluations on new mathematics competitions https://matharena.ai/",
+    "PutnamBench — formal theorem-proving leaderboard https://trishullab.github.io/PutnamBench/leaderboard.html",
+    "Erdős Problems — status of the problems, including AI-assisted solutions https://www.erdosproblems.com/",
     "Quanta Magazine — https://www.quantamagazine.org/ ; follow Transformation, the weekly dispatch on mathematics and AI, and related research reporting",
     "Nature — mathematics news https://www.nature.com/subjects/mathematics ; focus on AI for mathematical research and developments in the mathematical community",
     "South China Morning Post — China science https://www.scmp.com/news/china/science ; focus on AI for mathematics, research alliances and institutional initiatives; verify announcements against primary sources",
