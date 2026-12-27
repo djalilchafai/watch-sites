@@ -270,8 +270,10 @@ or code where available. It distinguishes lab claims from independent evidence.
 The channel list applies to existing installations as well as new ones.
 
 As an additional discovery channel, daily research checks the public GitHub
-organizations of the priority research labs (Google DeepMind, OpenAI, Qwen,
-ByteDance Seed, and so on). Many lab websites need JavaScript, which Codex cannot
+organizations of the priority research labs: the large labs that publish
+mathematics research first (Google DeepMind, OpenAI, Anthropic, DeepSeek,
+ByteDance Seed, InternLM), then the mathematics labs (Project Numina, Axiom,
+Harmonic, Math, Inc.), then the other large labs (Qwen, Kimi, Mistral, and so on). Many lab websites need JavaScript, which Codex cannot
 run; their GitHub organizations carry the same releases. Add an organization URL
 such as `https://github.com/leanprover` with `--add-source` to check it too; a
 disabled organization entry removes a lab's organization. AIM checks up to 30

@@ -513,27 +513,32 @@ def source_prompt_entries(root):
 # Lab: (official website, X account, GitHub organization).  Many lab websites
 # need JavaScript, which Codex cannot run: their GitHub organizations, read
 # through the public API, carry the same releases (models, provers, papers, code).
+# In this order, which is the priority of the GitHub organizations (github_orgs): mathematics first.
 PRIORITY_RESEARCH_CHANNELS = {
     'Google DeepMind': ('https://deepmind.google/blog/', 'googledeepmind', 'google-deepmind'),
     'OpenAI': ('https://openai.com/research/', 'openai', 'openai'),
     'Anthropic': ('https://www.anthropic.com/research', 'anthropicai', 'anthropics'),
     'DeepSeek': ('https://www.deepseek.com/en/news/', 'deepseek_ai', 'deepseek-ai'),
-    'Mistral AI': ('https://mistral.ai/news/', 'mistralai', 'mistralai'),
+    'ByteDance Seed': ('https://seed.bytedance.com/en/blog', None, 'bytedance-seed'),
+    'Shanghai AI Laboratory / InternLM': ('https://www.shlab.org.cn/research', None, 'internlm'),
+    'Project Numina': ('https://projectnumina.ai/', 'projectnumina', 'project-numina'),
+    'Axiom': ('https://axiommath.ai/', 'axiommathai', 'axiommath'),
+    'Harmonic': ('https://harmonic.fun/', 'harmonicmath', 'harmonic-ai'),
+    'Math, Inc.': ('https://math.inc/', None, 'math-inc'),
     'Alibaba Qwen': ('https://qwen.ai/news', None, 'qwenlm'),
     'Moonshot AI / Kimi': ('https://www.kimi.com/blog/', None, 'moonshotai'),
+    'Mistral AI': ('https://mistral.ai/news/', 'mistralai', 'mistralai'),
     'Zhipu AI / Z.ai': ('https://z.ai/blog', None, 'zai-org'),
     'MiniMax': ('https://www.minimax.io/blog', None, 'minimax-ai'),
-    'ByteDance Seed': ('https://seed.bytedance.com/en/blog', None, 'bytedance-seed'),
     'Tencent Hunyuan / Hy': ('https://www.tencent.com/en-us/media.html', None, 'tencent-hunyuan'),
-    'Baidu ERNIE': ('https://ernie.baidu.com/research/', None, None),
     'StepFun': ('https://www.stepfun.com/', None, 'stepfun-ai'),
-    'Shanghai AI Laboratory / InternLM': ('https://www.shlab.org.cn/research', None, 'internlm'),
     'Xiaomi MiMo': ('https://mimo.mi.com/docs/news', None, 'xiaomimimo'),
     'Meituan LongCat': ('https://longcat.chat/', None, 'meituan-longcat'),
-    'Huawei Pangu': ('https://www.huawei.com/en/news', None, None),
     'Ant Group / InclusionAI': ('https://www.antgroup.com/en/technology', None, 'inclusionai'),
     '01.AI / Yi': ('https://www.01.ai/portfolio/items/yi', None, '01-ai'),
     'Baichuan AI': ('https://www.baichuan-ai.com/', None, 'baichuan-inc'),
+    'Baidu ERNIE': ('https://ernie.baidu.com/research/', None, None),
+    'Huawei Pangu': ('https://www.huawei.com/en/news', None, None),
     'Yau Laboratory Alliance for Mathematics and Artificial Intelligence': (
         'https://www.yaumathai.cn/en/news', None, None),
     'MathonAI': ('https://mathonai.com/project', None, None),
