@@ -48,7 +48,7 @@ class Installation(unittest.TestCase):
         """A research run whose network collectors and Codex are stubs."""
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'collect_github', return_value=([], [], (0, 0))), \
+             patch.object(aim, 'collect_github', return_value=([], [], (0, []))), \
              patch.object(aim, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
             code = aim.main(self.common + list(options))
         return code, codex

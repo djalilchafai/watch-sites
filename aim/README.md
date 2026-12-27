@@ -129,7 +129,9 @@ The header gives the number of entries, or says "No substantive news found",
 and beside it what AIM read itself, channel by channel, as fractions counted by
 the program: for example `GH 15/18 · X 19/19 · BS 6/6 · MA 4/4` (GitHub, X,
 Bluesky, Mastodon; hovering shows the full name and the count in words). Each
-channel has its colour; a channel not fully read is shown in orange. An
+channel has its colour; a channel not fully read is shown in orange, and a click
+on it lists the organizations or accounts not read, with a link to the coverage
+notes. An
 account cut short after its first page counts as read; X appears only when
 credentials are configured. When the model judges the research itself limited,
 a "Limited" mark links to the coverage notes. It follows

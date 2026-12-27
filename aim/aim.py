@@ -635,13 +635,13 @@ def github_get(url, timeout):
 
 def collect_github(root, start, end):
     """Use GitHub's bounded, public organization event feeds: new repositories and releases.
-    Returns the leads, the gaps and (organizations checked, organizations configured).
+    Returns the leads, the gaps and (organizations configured, organizations not checked).
 
     One request per quiet organization. Without a token, GitHub allows 60 requests an hour for the
     whole machine (watch_common.github_token)."""
     orgs = github_orgs(root)
     leads, gaps = [], []
-    checked = 0
+    missing = []
     deadline = time.monotonic() + 90
     for position, org in enumerate(orgs[:MAX_GITHUB_ORGS]):
         before = len(gaps)
@@ -671,14 +671,18 @@ def collect_github(root, start, end):
                     gaps.append(f'GitHub {org} {feed} request returned HTTP {exc.code}.')
                 except (OSError, ValueError, KeyError, TypeError, AttributeError):
                     gaps.append(f'GitHub {org} {feed} could not be fully checked.')
-            checked += len(gaps) == before
+            if len(gaps) > before:
+                missing.append(org)
         except HTTPError:
-            gaps.append('GitHub API rate limit reached; %d of %d organizations not checked.'
-                        % (len(orgs[:MAX_GITHUB_ORGS]) - position, len(orgs)))
+            rest = orgs[position:MAX_GITHUB_ORGS]
+            missing += rest
+            gaps.append('GitHub API rate limit reached; %d of %d organizations not checked: %s.'
+                        % (len(rest), len(orgs), ', '.join(rest)))
             break
     if len(orgs) > MAX_GITHUB_ORGS:
         gaps.append(f'GitHub collection reached the {MAX_GITHUB_ORGS}-organization limit.')
-    return leads, gaps, (checked, len(orgs))
+    missing += orgs[MAX_GITHUB_ORGS:]
+    return leads, gaps, (len(orgs), missing)
 
 
 def github_lead(org, feed, entry, start, end):
@@ -1601,11 +1605,16 @@ h1{font:normal clamp(1.6rem,3vw,2.1rem)/1.1 var(--serif);letter-spacing:-.04em;m
  border:1px solid var(--line-strong);color:var(--accent);background:var(--tint);border-radius:30px;padding:4px 10px}
 .status::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
 .status-partial,.status-failed{background:#fff4e7;border-color:#e8ccb0;color:#865015}
-.channels{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px}
-.channels-label{color:var(--muted);text-decoration:none}
+.channels{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11px;order:-1}
 .channel{border:1px solid var(--line-strong);border-radius:30px;padding:3px 9px;color:var(--muted);
  text-decoration:none;cursor:help}
 .channel-short{background:#fff4e7;border-color:#e8ccb0;color:#865015}
+.channel-more{position:relative;display:inline-block}
+.channel-more summary{list-style:none;cursor:pointer}
+.channel-more summary::-webkit-details-marker{display:none}
+.channel-popover{position:absolute;top:calc(100% + 6px);left:0;z-index:10;width:max-content;max-width:min(300px,80vw);
+ padding:9px 11px;background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;
+ box-shadow:0 4px 14px rgba(0,0,0,.12);color:var(--ink,#222);font-size:12px;line-height:1.5}
 .channel-github::before,.channel-x::before,.channel-bluesky::before,.channel-mastodon::before{
  content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
 .channel-github::before{background:#2da44e}.channel-x::before{background:#333}
@@ -1679,6 +1688,11 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  padding:11px 0;font-size:13px;font-weight:650}
 .utility>summary .toggle-icon{width:24px;height:24px;font-size:19px}
 .utility-body{padding:0 0 12px;font-size:13px;color:var(--muted)}
+.utility-more{color:var(--ink);font-weight:600}
+.utility>summary.footer-line{font-size:12px;font-weight:400;color:var(--muted);line-height:1.8}
+.supplement{margin-bottom:24px}
+.about-line{margin:12px 0 0;font-size:12px;line-height:1.8;color:var(--muted)}
+.about-line strong{font-weight:600}
 .utility-body ul{padding-left:19px;margin:0}
 .utility-body li+li{margin-top:9px}
 .utility-body p{margin:12px 0 0}
@@ -1775,6 +1789,9 @@ PAGE_JS = """
     }
   };
   window.addEventListener('hashchange', revealHash);
+  document.querySelectorAll('a[href="#coverage"]').forEach((link) => {
+    link.addEventListener('click', () => setTimeout(revealHash));
+  });
   revealHash();
   let printState = null;
   window.addEventListener('beforeprint', () => {
@@ -2114,16 +2131,26 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         if digest["status"] == "partial":
             status_label, status_class = ("News found", "ok") if digest["items"] else (
                 "No substantive news found", "no_news")
-        channels = ''.join(
-            '<abbr class="channel channel-' + name.lower() + (' channel-short' if read < total else '')
-            + '" title="' + e(f'{name}: {read} of {total} {CHANNEL_LABELS[name][1]} read', quote=True) + '">'
-            + CHANNEL_LABELS[name][0] + ' ' + str(read) + '/' + str(total) + '</abbr>'
-            for name, read, total in collection)
+        chips = []
+        for name, read, total, missing in collection:
+            label, unit = CHANNEL_LABELS[name]
+            full = f'{name}: {read} of {total} {unit} read'
+            chip = label + ' ' + str(read) + '/' + str(total)
+            if read == total:
+                chips.append('<abbr class="channel channel-' + name.lower() + '" title="' + e(full, quote=True)
+                             + '">' + chip + '</abbr>')
+                continue
+            # A channel not fully read opens, on a click, the names not read.
+            names = ', '.join(missing) if missing else 'not recorded'
+            chips.append('<details class="channel-more"><summary class="channel channel-' + name.lower()
+                         + ' channel-short" title="' + e(full + '. Click for details.', quote=True) + '">'
+                         + chip + '</summary><div class="channel-popover">' + e(full) + '.<br>Not read: '
+                         + e(names) + '.<br><a href="#coverage">Coverage notes</a></div></details>')
+        channels = ''.join(chips)
         if digest["status"] == "partial":
             channels += ('<a class="channel channel-short" href="#coverage" '
                          'title="Research limited: see the coverage notes">Limited</a>')
-        channels = ('<span class="channels"><a href="#coverage" class="channels-label">Read:</a>'
-                    + channels + '</span>')
+        channels = '<span class="channels">' + channels + '</span>'
     count = len(digest["items"])
     source_count = len({source["url"] for item in digest["items"] for source in item["sources"]})
     home = "../index.html" if archive else "index.html"
@@ -2224,8 +2251,13 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         parts.append('<div class="empty-state"><h3>' + heading + '</h3><p>'
                      'See the coverage notes below. Missing access is not evidence that nothing happened.</p></div>')
     parts += ['</div></section><div class="supplement">',
+              '<p class="about-line" title="Automated checks cover data structure and HTML escaping only; '
+              'facts, links and scientific assessments still require verification.">' + ABOUT + '</p>',
               '<details class="utility" id="coverage">',
-              '<summary><span>Coverage and limitations</span><span class="toggle-icon" aria-hidden="true"></span></summary>',
+              # Last line: the source and date, then the notes, unfolded on a click.
+              '<summary class="footer-line"><span>' + generation_line(generated)
+              + ' · <span class="utility-more">Coverage and limitations</span></span>'
+              '<span class="toggle-icon" aria-hidden="true"></span></summary>',
               '<div class="utility-body"><ul>']
     parts += ['<li>' + e(line) + '</li>' for line in digest["coverage"]]
     parts += ['</ul><p class="coverage-window">Requested coverage window: '
@@ -2233,11 +2265,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '<p>Public web research; coverage is not exhaustive.</p>',
               '</div></details>']
     parts += ['</div>',
-              '</main><footer class="footer">',
-              '<p title="Automated checks cover data structure and HTML escaping only; '
-              'facts, links and scientific assessments still require verification.">'
-              + ABOUT + '<br>' + generation_line(generated) + '</p>',
-              '</footer></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
+              '</main></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
     return with_mathjax('\n'.join(parts))
 
 
@@ -2288,9 +2316,11 @@ def validate_record(record):
         raise ValueError("A failed research run cannot be republished")
     collection = record.get('collection', [])
     if not isinstance(collection, list) or not all(
-            isinstance(c, list) and len(c) == 3 and c[0] in CHANNELS
-            and all(type(n) is int for n in c[1:]) and 0 <= c[1] <= c[2] for c in collection):
-        raise ValueError("collection must list [channel, read, configured]")
+            isinstance(c, list) and len(c) == 4 and c[0] in CHANNELS
+            and type(c[1]) is int and type(c[2]) is int and 0 <= c[1] <= c[2]
+            and isinstance(c[3], list) and len(c[3]) <= min(MAX_MISSING, c[2] - c[1])
+            and all(isinstance(n, str) and 0 < len(n) <= 100 for n in c[3]) for c in collection):
+        raise ValueError("collection must list [channel, read, configured, names not read]")
     if record.get('retrospective'):
         validate_history_record(record)
     elif record['archive'].endswith('-retrospective.html'):
@@ -2941,22 +2971,25 @@ def review_leads(root, config, prompt, digest, leads, gaps, now, logbase):
 
 
 CHANNELS = ('GitHub', 'X', 'Bluesky', 'Mastodon')
+MAX_MISSING = 30
 # Short labels on the page; the full name shows on hover.
 CHANNEL_LABELS = {'GitHub': ('GH', 'organizations'), 'X': ('X', 'accounts'),
                   'Bluesky': ('BS', 'accounts'), 'Mastodon': ('MA', 'accounts')}
 
 
 def collection_counts(github, social_feeds, x_feeds):
-    """What AIM read itself, by channel: [name, read, configured]. Counted by the program, not
-    judged by the model. An account cut short after its first page counts as read; X appears only
-    when credentials are configured."""
-    counts = [['GitHub', *github]] if github[1] else []
+    """What AIM read itself, by channel: [name, read, configured, names not read]. Counted by the
+    program, not judged by the model. An account cut short after its first page counts as read;
+    X appears only when credentials are configured. github is (configured, names not checked)."""
+    total, missing = github
+    counts = [['GitHub', total - len(missing), total, missing[:MAX_MISSING]]] if total else []
     feeds = {'X': x_feeds if TWITTER_OPTIONS['credentials'] else [],
              'Bluesky': [f for f in social_feeds if f['network'] == 'bluesky'],
              'Mastodon': [f for f in social_feeds if f['network'] == 'mastodon']}
     for name in CHANNELS[1:]:
         if feeds[name]:
-            counts.append([name, sum(f['status'] != 'unavailable' for f in feeds[name]), len(feeds[name])])
+            missing = [f['actor'] for f in feeds[name] if f['status'] == 'unavailable']
+            counts.append([name, len(feeds[name]) - len(missing), len(feeds[name]), missing[:MAX_MISSING]])
     return counts
 
 

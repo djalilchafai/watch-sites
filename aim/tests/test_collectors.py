@@ -131,7 +131,7 @@ class GithubTests(unittest.TestCase):
              patch.object(aim, 'urlopen', side_effect=limit) as fetch:
             leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=2), self.now)
         self.assertEqual(fetch.call_count, 1)
-        self.assertEqual(gaps, ['GitHub API rate limit reached; 2 of 2 organizations not checked.'])
+        self.assertEqual(gaps, ['GitHub API rate limit reached; 2 of 2 organizations not checked: a, b.'])
 
 
 class CollectionCountTests(unittest.TestCase):
@@ -143,7 +143,7 @@ class CollectionCountTests(unittest.TestCase):
              patch.object(aim, 'urlopen', side_effect=[page([]), limit]):
             _, _, checked = aim.collect_github(Path('/unused'), datetime(2026, 12, 25, tzinfo=timezone.utc),
                                                datetime(2026, 12, 27, tzinfo=timezone.utc))
-        self.assertEqual(checked, (1, 2))
+        self.assertEqual(checked, (2, ['b']))
 
     def test_counts_by_channel(self):
         social = [{'network': 'bluesky', 'actor': 'a', 'status': 'ok'},
@@ -151,10 +151,11 @@ class CollectionCountTests(unittest.TestCase):
                   {'network': 'mastodon', 'actor': 'c', 'status': 'partial'}]
         x = [{'actor': 'd', 'status': 'unavailable'}]
         with patch.dict(aim.TWITTER_OPTIONS, credentials=None):
-            self.assertEqual(aim.collection_counts((15, 18), social, x),
-                             [['GitHub', 15, 18], ['Bluesky', 1, 2], ['Mastodon', 1, 1]])
+            self.assertEqual(aim.collection_counts((18, ['p', 'q', 'r']), social, x),
+                             [['GitHub', 15, 18, ['p', 'q', 'r']], ['Bluesky', 1, 2, ['b']],
+                              ['Mastodon', 1, 1, []]])
         with patch.dict(aim.TWITTER_OPTIONS, credentials='/x.json'):
-            self.assertIn(['X', 0, 1], aim.collection_counts((0, 0), social, x))
+            self.assertIn(['X', 0, 1, ['d']], aim.collection_counts((0, []), social, x))
 
     def test_page_shows_counts_instead_of_partial(self):
         digest = aim.demo_digest()
@@ -162,15 +163,16 @@ class CollectionCountTests(unittest.TestCase):
         now = datetime(2026, 12, 18, 8, tzinfo=aim.PARIS)
         name = '20261218T070000Z-0123abcd.html'
         text = aim.page(digest, now, now, [name], current_archive=name,
-                        collection=[['GitHub', 15, 18], ['X', 19, 19]])
+                        collection=[['GitHub', 15, 18, ['p', 'q', 'r']], ['X', 19, 19, []]])
         self.assertNotIn('Partial coverage', text)
         self.assertNotIn('News found', text)
-        self.assertIn('channel-github channel-short" title="GitHub: 15 of 18 organizations read">GH 15/18', text)
+        self.assertIn('channel-github channel-short" title="GitHub: 15 of 18 organizations read. Click for details.">GH 15/18</summary>', text)
+        self.assertIn('Not read: p, q, r.', text)
         self.assertIn('title="X: 19 of 19 accounts read">X 19/19', text)
         self.assertIn('>Limited</a>', text)
         self.assertIn('Partial coverage', aim.page(digest, now, now, [name], current_archive=name))
         record = {'generated_at': now.isoformat(), 'window_start': now.isoformat(), 'archive': name,
-                  'digest': dict(digest, status='ok'), 'collection': [['GitHub', 19, 18]]}
+                  'digest': dict(digest, status='ok'), 'collection': [['GitHub', 19, 18, []]]}
         with self.assertRaises(ValueError):
             aim.validate_record(record)
 
