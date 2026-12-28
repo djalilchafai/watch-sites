@@ -289,7 +289,7 @@ def section_header(text):
 
 
 def refresh_pages(output_dir):
-    """Rebuild the style, header and footer of every saved page; the rest is left untouched."""
+    """Rebuild the tab title, style, header and footer of every saved page; the rest is left untouched."""
     days = saved_days(output_dir)
     pages = [(output_dir / "index.html", {"day": days[0] if days else None, "latest": True}),
              (output_dir / "archives" / "index.html", {})]
@@ -305,6 +305,9 @@ def refresh_pages(output_dir):
                 write_page(path, updated)
             continue
         updated = re.sub(r"<style>.*?</style>", lambda _: f"<style>{STYLE}</style>", text, count=1, flags=re.S)
+        if options.get("day"):
+            tab = watch_common.page_title("amw", english_date(options["day"]))
+            updated = re.sub(r"<title>.*?</title>", lambda _: f"<title>{tab}</title>", updated, count=1)
         updated = re.sub(r'<header>.*?</header>\n(?:<p class="intro">.*?</p>\n)?',
                          lambda _: header(output_dir, days, **options) + "\n" + INTRO + "\n",
                          updated, count=1, flags=re.S)

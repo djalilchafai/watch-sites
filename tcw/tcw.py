@@ -635,7 +635,7 @@ def site_job(config, settings, offline):
     for index, day in enumerate(days[1:], start=1):
         path = archives / f"{day}.html"
         older = days[index + 1] if index + 1 < len(days) else None
-        pages.append((path, refresh_archive(path.read_text(encoding="utf-8"),
+        pages.append((path, refresh_archive(path.read_text(encoding="utf-8"), day,
                                             site_tools("./", older, days[index - 1]), deep)))
     for path, text in pages:
         if path.is_file() and path.read_text(encoding="utf-8") == text:

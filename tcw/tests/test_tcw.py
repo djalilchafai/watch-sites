@@ -461,6 +461,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.site("--offline"), (0, ""))
         earlier = (archives / "2026-01-01.html").read_text(encoding="utf-8")
         self.assertIn(f'href="{today}.html" rel="next"', earlier)
+        self.assertIn("<title>TCW – Tau Ceti Watch – 1 Jan 2026</title>", earlier)
         # An edition saved before the move to watch-sites links to the current repository.
         self.assertIn(watch_common_link(), earlier)
         self.assertNotIn("djalilchafai/tcw", earlier)

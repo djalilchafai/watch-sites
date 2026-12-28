@@ -138,8 +138,11 @@ class PublicationTest(unittest.TestCase):
 
     def test_each_edition_has_one_line_above_its_papers(self):
         self.publish([entry(CATEGORIES[1], "2026-12-15")])
+        path = self.output / "index.html"
+        path.write_text(re.sub("<title>.*?</title>", "<title>AMW - 2026-12-15</title>", path.read_text()))
         site_output.refresh_pages(self.output)
-        home = (self.output / "index.html").read_text()
+        home = path.read_text()
+        self.assertIn("<title>AMW – arXiv Math Watch – 15 Dec 2026</title>", home)
         papers = home.count("<article")
         self.assertEqual(home.count('<div class="section-header">'), 1)
         self.assertIn(f'<div class="section-header"><h2>{papers} paper', home)

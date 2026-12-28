@@ -439,8 +439,10 @@ def restyle(page):
                   lambda match: match[1] + BRAND_ICON + "Tau Ceti Watch" + match[2], page, count=1, flags=re.S)
 
 
-def refresh(page, tools, sites):
-    """An archived page with the current style, site name, tools and sister sites."""
+def refresh(page, day, tools, sites):
+    """The archived page of day with the current tab title, style, site name, tools and sister sites."""
+    tab = watch_common.page_title("tcw", watch_common.english_date(day))
+    page = re.sub(r"<title>.*?</title>", lambda _: f"<title>{tab}</title>", page, count=1)
     return NAVIGATION.sub(lambda _: navigation(tools, sites), restyle(page), count=1)
 
 
