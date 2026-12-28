@@ -440,9 +440,8 @@ def restyle(page):
 
 
 def refresh(page, day, tools, sites):
-    """The archived page of day with the current tab title, style, site name, tools and sister sites."""
-    tab = watch_common.page_title("tcw", watch_common.english_date(day))
-    page = re.sub(r"<title>.*?</title>", lambda _: f"<title>{tab}</title>", page, count=1)
+    """The archived page of day with the current tab title and icon, style, site name, tools and sister sites."""
+    page = watch_common.refresh_head(page, "tcw", watch_common.english_date(day))
     return NAVIGATION.sub(lambda _: navigation(tools, sites), restyle(page), count=1)
 
 

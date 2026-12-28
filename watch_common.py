@@ -5,6 +5,7 @@ import base64
 from datetime import date, datetime
 import html
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -61,6 +62,12 @@ def icon(site):
     return (uri, f'<link rel="icon" type="image/png" href="{uri}">',
             (ROOT / site / "logo.svg").read_text(encoding="utf-8").replace("\n", "")
             .replace("</svg>", LOGO_STYLE + "</svg>"))
+
+
+def refresh_head(page, site, detail):
+    """A saved page with the current tab title and icon."""
+    page = re.sub(r"<title>.*?</title>", lambda _: f"<title>{page_title(site, detail)}</title>", page, count=1)
+    return re.sub(r'<link rel="icon"[^>]*>', lambda _: icon(site)[1], page, count=1)
 
 
 GITHUB_API = "https://api.github.com/"

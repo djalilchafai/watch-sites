@@ -21,6 +21,11 @@ class CommonTests(unittest.TestCase):
         self.assertEqual(common.page_title("amw", "Archives"), "AMW – arXiv Math Watch – Archives")
         self.assertEqual(common.page_title("tcw"), "TCW – Tau Ceti Watch")
 
+    def test_a_saved_page_gets_the_current_title_and_icon(self):
+        page = '<head><link rel="icon" href="old"><title>Old</title></head><title>kept</title>'
+        self.assertEqual(common.refresh_head(page, "tcw", "1 Jan 2026"),
+                         f"<head>{common.icon('tcw')[1]}<title>TCW – Tau Ceti Watch – 1 Jan 2026</title></head><title>kept</title>")
+
     def test_the_github_token_is_optional_and_sent_only_to_the_api(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {"XDG_CONFIG_HOME": work}, clear=False):
             os.environ.pop("GITHUB_TOKEN", None)
