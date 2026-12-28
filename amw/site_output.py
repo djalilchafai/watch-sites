@@ -75,8 +75,7 @@ a.nav-arrow:hover { background: #dce8df; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font: 700 16px/1.2 system-ui, sans-serif; margin: 0; }
-h1 a { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
-.brand-icon { width: 24px; height: 24px; border-radius: 5px; flex: none; }
+h1 a { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 19.5px; font-weight: normal; margin: 0 0 .4rem; }

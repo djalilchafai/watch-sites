@@ -1625,7 +1625,6 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 .masthead-inner{min-height:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
 .brand{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:700}
-.brand-icon{width:24px;height:24px;border-radius:5px;flex:none}
 .edition-date{font-size:13px;color:var(--muted);white-space:nowrap}
 .nav{display:flex;flex:1;flex-wrap:nowrap;align-self:flex-start;align-items:center;justify-content:flex-end;
  gap:16px;min-width:0;font-size:13px}

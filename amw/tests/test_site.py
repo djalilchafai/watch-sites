@@ -78,7 +78,7 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('href="archives/" aria-label="All editions" title="All editions">▲</a>', home)
         self.assertNotIn('Permalink', home)
         self.assertIn('placeholder="Title, author or keyword…"', home)
-        self.assertIn('<nav aria-label="Navigation">\n<h1><a href="../"><img class="brand-icon"', archive)
+        self.assertIn('<nav aria-label="Navigation">\n<h1><a href="../"><svg class="brand-icon"', archive)
         self.assertIn('href="./" aria-label="All editions"', archive)
         self.assertIn('href="2026-12-16.html" rel="next"', archive)
         self.assertIn('href="2026-12-15.html" rel="prev"', latest)

@@ -47,7 +47,8 @@ class CommonTests(unittest.TestCase):
             uri, head, brand = common.icon(site)
             self.assertTrue(uri.startswith("data:image/png;base64,"))
             self.assertIn(uri, head)
-            self.assertIn(uri, brand)
+            self.assertIn('<svg class="brand-icon"', brand)
+            self.assertIn('class="turn"', brand)
             self.assertIn(f'{common.SOURCE}/tree/main/{site}"', common.source_link(site))
         self.assertEqual(common.icon("absent"), ("", "", ""))
 

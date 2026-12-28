@@ -42,15 +42,25 @@ def source_link(site):
     return f'<a href="{SOURCE}/tree/main/{site}">Source code on GitHub</a>'
 
 
+# On hover, the M and W of a logo turn upside down and back: AIM gets its W.
+LOGO_STYLE = """<style>
+.brand-icon{width:32px;height:32px;flex:none}
+.brand-icon .turn{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:no-preference){a:hover>.brand-icon .turn,a:focus-visible>.brand-icon .turn{animation:turn 3.6s ease-in-out infinite}}
+@keyframes turn{0%{transform:none}17%,50%{transform:rotate(180deg)}67%,100%{transform:rotate(360deg)}}
+</style>"""
+
+
 def icon(site):
     """The site's favicon.png as a data URI, embedded in each page so that archives need no extra file;
-    with the <link> of the page head and the picture before the name of the site."""
+    with the <link> of the page head, and logo.svg, the picture before the name of the site."""
     path = ROOT / site / "favicon.png"
     if not path.is_file():
         return "", "", ""
     uri = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
     return (uri, f'<link rel="icon" type="image/png" href="{uri}">',
-            f'<img class="brand-icon" src="{uri}" alt="" width="24" height="24">')
+            (ROOT / site / "logo.svg").read_text(encoding="utf-8").replace("\n", "")
+            .replace("</svg>", LOGO_STYLE + "</svg>"))
 
 
 GITHUB_API = "https://api.github.com/"

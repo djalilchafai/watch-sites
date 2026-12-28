@@ -23,7 +23,6 @@ a:hover { color: white; }
 .header-layout { min-height: 56px; display: flex; align-items: center; gap: 12px; }
 .header-layout a { text-decoration: none; }
 .brand { color: var(--text); font-weight: 720; display: flex; align-items: center; gap: 8px; }
-.brand-icon { width: 24px; height: 24px; border-radius: 5px; flex: none; }
 .updated { margin-left: 1rem; color: var(--muted); font-size: 13px; white-space: nowrap; cursor: help; }
 /* Header, as in AIM and AMW: name and date; search, all editions, previous and next;
    the sister sites. The tools and the sister sites have the same size and place on
