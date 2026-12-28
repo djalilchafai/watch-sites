@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 import re
 from urllib.parse import quote
+import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
 from pdf_names import pdf_filename
@@ -563,7 +564,55 @@ def write_page(path, content):
     atomic_write(path, content, 0o644)
 
 
-def publish(output_dir, fetch_entries, select_papers):
+def save_edition(output_dir, day, papers):
+    """Write the page of an edition, the list of editions, and the latest page."""
+    archives = output_dir / "archives"
+    archives.mkdir(exist_ok=True)
+    days = sorted({day, *saved_days(output_dir)}, reverse=True)
+    body = "\n".join(map(paper_html, papers)) or "<p>No papers selected for this edition.</p>"
+    generated = generated_now()
+
+    def edition(**options):
+        return page(day, header(output_dir, days, day=day, **options), body,
+                    has_papers=bool(papers), generated=generated)
+
+    write_page(archives / f"{day}.html", edition())
+    write_page(archives / "index.html", listing(output_dir, days, generated))
+    if day == days[0]:
+        write_page(output_dir / "index.html", edition(latest=True))
+    # The neighbouring editions gain their link to this one.
+    refresh_pages(output_dir)
+
+
+def missing_days(output_dir):
+    """The weekdays of the past week without a saved edition, since the first one saved.
+
+    These editions were missed (feed late, unreadable or truncated), unless arXiv
+    announced nothing on that day (holiday).
+    """
+    days = saved_days(output_dir)
+    past_week = [today() - dt.timedelta(days=n) for n in range(7, 0, -1)]
+    return [day.isoformat() for day in past_week
+            if days and day.weekday() < 5 and day.isoformat() > days[-1] and day.isoformat() not in days]
+
+
+def catch_up(output_dir, fetch_missed, select_papers):
+    """Publish the editions missed in the past week. Return the problem met, if any."""
+    missing = missing_days(output_dir)
+    if not missing:
+        return None
+    try:
+        editions = fetch_missed(missing)
+        for day in sorted(editions):
+            papers = select_papers(editions[day])
+            save_edition(output_dir, day, papers)
+            print(f"Published the missed {day} edition to {output_dir} ({len(papers)} papers).")
+    except (RuntimeError, OSError, ET.ParseError) as error:
+        return f"missed editions ({', '.join(missing)}) not read: {error}"
+    return None
+
+
+def publish(output_dir, fetch_entries, select_papers, fetch_missed):
     output_dir.mkdir(parents=True, exist_ok=True)
     directory = os.open(output_dir, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -573,52 +622,49 @@ def publish(output_dir, fetch_entries, select_papers):
             raise RuntimeError("another AMW publication is in progress") from error
         # Saved pages follow the layout and the sister sites even when no edition is published.
         refresh_pages(output_dir)
-
-        entries, failed = fetch_entries()
-        if failed:
-            set_notice(output_dir, "arXiv's feeds could not be read in full: " + "; ".join(failed)
-                       + ". The edition was withheld rather than published incomplete; "
-                       "the latest edition is shown below.")
-            raise RuntimeError(f"edition not published due to incomplete feeds: {'; '.join(failed)}")
-
-        atom = "{http://www.w3.org/2005/Atom}"
-        dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
-        dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
-        if not dates:
-            # arXiv announces nothing on Saturdays and Sundays (New York time): an empty
-            # feed is then normal. On other days it has not been rebuilt yet (run later)
-            # or arXiv is on holiday: report it.
-            if today().weekday() < 5:
-                set_notice(output_dir, "arXiv's feeds hold no announcement yet (arXiv holiday, "
-                           "or feeds not rebuilt yet). The latest edition is shown below.")
-                raise RuntimeError("no dated edition in the arXiv feeds "
-                                   "(feed not rebuilt yet, or arXiv holiday)")
-            set_notice(output_dir, "arXiv makes no announcements on Saturdays and Sundays. "
-                       "The latest edition is shown below.")
-            print("No dated edition found in the arXiv feeds (weekend).")
-            return
-        day = dt.date.fromisoformat(max(dates)).isoformat()
-
-        archives = output_dir / "archives"
-        days = saved_days(output_dir)
-        if days and day < days[0]:
-            set_notice(output_dir, f"arXiv's feeds still hold an older edition ({day}). "
-                       "The latest edition is shown below.")
-            print(f"The received edition ({day}) is older than the latest archive ({days[0]}).")
-            return
-
-        papers = select_papers(entry for date, entry in dated_entries if date == day)
-        body = "\n".join(map(paper_html, papers)) or "<p>No papers selected for this edition.</p>"
-        archives.mkdir(exist_ok=True)
-        days = sorted(set(days) | {day}, reverse=True)
-        generated = generated_now()
-        write_page(archives / f"{day}.html", page(day, header(output_dir, days, day=day), body,
-                                                   has_papers=bool(papers), generated=generated))
-        write_page(archives / "index.html", listing(output_dir, days, generated))
-        write_page(output_dir / "index.html", page(day, header(output_dir, days, day=day, latest=True),
-                                                    body, has_papers=bool(papers), generated=generated))
-        # The previous edition gains its link to this one.
-        refresh_pages(output_dir)
-        print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")
+        problem = catch_up(output_dir, fetch_missed, select_papers)
+        publish_current(output_dir, fetch_entries, select_papers)
+        if problem:
+            raise RuntimeError(problem)
     finally:
         os.close(directory)
+
+
+def publish_current(output_dir, fetch_entries, select_papers):
+    """Publish the edition held by arXiv's feeds, or say on the latest page why there is none."""
+    entries, failed = fetch_entries()
+    if failed:
+        set_notice(output_dir, "arXiv's feeds could not be read in full: " + "; ".join(failed)
+                   + ". The edition was withheld rather than published incomplete; "
+                   "the latest edition is shown below.")
+        raise RuntimeError(f"edition not published due to incomplete feeds: {'; '.join(failed)}")
+
+    atom = "{http://www.w3.org/2005/Atom}"
+    dated_entries = [(entry.findtext(f"{atom}published", "")[:10], entry) for entry in entries]
+    dates = [date for date, _ in dated_entries if re.fullmatch(r"\d{4}-\d{2}-\d{2}", date)]
+    if not dates:
+        # arXiv announces nothing on Saturdays, Sundays and holidays (New York time). On
+        # other days its feeds are late: the next run publishes the missed edition.
+        if today().weekday() < 5:
+            set_notice(output_dir, "arXiv's feeds hold no announcement (arXiv holiday, or feeds "
+                       "late: the edition will then be added by the next update). "
+                       "The latest edition is shown below.")
+            print("No dated edition found in the arXiv feeds (arXiv holiday, or feeds late: "
+                  "the next run will catch up).")
+            return
+        set_notice(output_dir, "arXiv makes no announcements on Saturdays and Sundays. "
+                   "The latest edition is shown below.")
+        print("No dated edition found in the arXiv feeds (weekend).")
+        return
+    day = dt.date.fromisoformat(max(dates)).isoformat()
+
+    days = saved_days(output_dir)
+    if days and day < days[0]:
+        set_notice(output_dir, f"arXiv's feeds still hold an older edition ({day}). "
+                   "The latest edition is shown below.")
+        print(f"The received edition ({day}) is older than the latest archive ({days[0]}).")
+        return
+
+    papers = select_papers(entry for date, entry in dated_entries if date == day)
+    save_edition(output_dir, day, papers)
+    print(f"Published the {day} edition to {output_dir} ({len(papers)} papers).")

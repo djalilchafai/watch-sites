@@ -135,14 +135,14 @@ Set `ARXIV_CONTACT_EMAIL` to give arXiv an optional contact address.
 
 The site contains the latest edition (`index.html`) and a dated archive
 (`archives/`). Edition dates come from the arXiv bulletin. Rerunning the same
-bulletin updates its edition. A past edition cannot be rebuilt: the arXiv
-feeds carry the current bulletin only. If a feed of the watched archives cannot be read or is truncated, the
+bulletin updates its edition. An edition missed in the past week (feeds late,
+unreadable or truncated) is published by the next run, from arXiv's listings
+and API, since the feeds carry the current bulletin only. If a feed of the watched archives cannot be read or is truncated, the
 previous edition stays online, the command reports the failure, and a
 line on the latest page says why no new edition came (weekend, holiday,
-truncated or unreadable feed); the next edition removes it. It also
-fails when the feeds are empty on a weekday: arXiv rebuilds them shortly after
-midnight in New York, so run the command later than that (an arXiv holiday
-gives the same failure). Empty feeds are normal on Saturdays and Sundays.
+truncated or unreadable feed); the next edition removes it. Empty feeds are not
+a failure: arXiv announces nothing on Saturdays, Sundays and holidays, and
+rebuilds its feeds after midnight in New York, sometimes hours late.
 
 When the sister watch sites [AIM](../aim/) or
 [TCW](../tcw/) are published next to `output_dir`

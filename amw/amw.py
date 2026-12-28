@@ -501,6 +501,68 @@ def fetch_entries(archives):
     return entries, failed
 
 
+# Papers per page of an arXiv listing, and per request to the arXiv API.
+LISTING_PAGE = 2000
+API_PAPERS = 200
+LISTING_MARK = re.compile(r'<h3>\w{3}, (?P<day>\d{1,2} \w{3} \d{4})|href\s*="/abs/(?P<id>[^"]+)" title="Abstract"')
+
+
+def announced_papers(archive, days):
+    """Return the identifiers announced in an archive on some days: {day: set of identifiers}.
+
+    The listing of the past week gives, for the last five announcements, the new
+    submissions and the cross-listings under the date of their edition.
+    """
+    announced = {}
+    skip, day = 0, None
+    while True:
+        listing = fetch_arxiv(f"https://arxiv.org/list/{archive}/pastweek"
+                              f"?skip={skip}&show={LISTING_PAGE}").decode("utf-8")
+        time.sleep(MIN_RETRY_DELAY)
+        total = re.search(r"Total of (\d+) entries", listing)
+        if not total:
+            raise RuntimeError(f"could not read the arXiv listing of {archive}")
+        for mark in LISTING_MARK.finditer(listing):
+            if mark["day"]:
+                day = dt.datetime.strptime(mark["day"], "%d %b %Y").date().isoformat()
+            elif day in days:
+                announced.setdefault(day, set()).add(mark["id"])
+        skip += LISTING_PAGE
+        # The latest editions come first: stop once past the oldest wanted day.
+        if skip >= int(total[1]) or (day and day < min(days)):
+            return announced
+
+
+def fetch_missed(archives, days):
+    """Return the entries of past editions, from arXiv's listings and API: {day: entries}.
+
+    The daily feeds carry the current edition only. A day without announcement
+    (arXiv holiday) is absent from the result.
+    """
+    announced = {}
+    for archive in archives:
+        for day, ids in announced_papers(archive, days).items():
+            announced.setdefault(day, set()).update(ids)
+    editions = {}
+    for day, ids in announced.items():
+        ids = sorted(ids)
+        editions[day] = []
+        for start in range(0, len(ids), API_PAPERS):
+            batch = ids[start:start + API_PAPERS]
+            feed = fetch_arxiv("https://export.arxiv.org/api/query?"
+                               f"max_results={len(batch)}&id_list={','.join(batch)}")
+            time.sleep(MIN_RETRY_DELAY)
+            entries = ET.fromstring(feed).findall("a:entry", NS)
+            if len(entries) != len(batch):
+                raise RuntimeError(f"arXiv gave {len(entries)} of {len(batch)} papers "
+                                   f"of the {day} edition")
+            for entry in entries:
+                # The listings hold no replacement: every paper is new in its archive.
+                ET.SubElement(entry, f"{{{NS['arxiv']}}}announce_type").text = "new"
+            editions[day] += entries
+    return editions
+
+
 def select_papers(entries, rules):
     ns = NS
     selected = []
@@ -611,7 +673,8 @@ def main():
             output = output.expanduser().resolve()
             if output == config or output in config.parents:
                 raise ValueError("the public output must not contain the settings file")
-            publish(output, partial(fetch_entries, watched_archives(rules)), select)
+            archives = watched_archives(rules)
+            publish(output, partial(fetch_entries, archives), select, partial(fetch_missed, archives))
         if rules.problems:
             raise RuntimeError("incomplete run: " + "; ".join(rules.problems))
     except (RuntimeError, OSError, ValueError) as error:

@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 import re
 from functools import partial
@@ -45,9 +46,9 @@ class PublicationTest(unittest.TestCase):
         }))
         self.select = partial(amw.select_papers, rules=amw.Selection(config))
 
-    def publish(self, entries, failed=()):
+    def publish(self, entries, failed=(), missed=lambda days: {}):
         with patch("sys.stdout"):
-            publish(self.output, lambda: (entries, failed), self.select)
+            publish(self.output, lambda: (entries, failed), self.select, missed)
 
     def test_latest_edition_and_archives(self):
         entries = [entry(category, "2026-12-15", number)
@@ -193,11 +194,9 @@ class PublicationTest(unittest.TestCase):
         rules = SimpleNamespace(categories={"math.PR", "cond-mat.stat-mech"}, bonus_categories={"math-ph"})
         self.assertEqual(amw.watched_archives(rules), ["cond-mat", "math", "math-ph"])
 
-    def test_empty_feed_fails_on_weekdays_only(self):
-        import datetime as dt
+    def test_empty_feed_is_explained_on_the_latest_page(self):
         with patch("site_output.today", return_value=dt.date(2026, 12, 18)):  # Friday
-            with self.assertRaisesRegex(RuntimeError, "no dated edition"):
-                self.publish([])
+            self.publish([])
         with patch("site_output.today", return_value=dt.date(2026, 12, 19)):  # Saturday
             self.publish([])
         self.assertFalse((self.output / "index.html").exists())
@@ -207,10 +206,56 @@ class PublicationTest(unittest.TestCase):
             self.publish([])
         self.assertIn("no announcements on Saturdays and Sundays", home.read_text())
         with patch("site_output.today", return_value=dt.date(2026, 12, 22)):  # Tuesday
-            with self.assertRaises(RuntimeError):
-                self.publish([])
-        self.assertIn("hold no announcement yet", home.read_text())
+            self.publish([])
+        self.assertIn("will then be added by the next update", home.read_text())
         self.assertEqual(home.read_text().count('class="notice"'), 1)
+
+    def test_missed_edition_is_published_by_the_next_run(self):
+        with patch("site_output.today", return_value=dt.date(2026, 12, 21)):  # Monday
+            self.publish([entry(CATEGORIES[0], "2026-12-21")])
+        asked = []
+
+        def missed(days):
+            asked.append(days)
+            return {"2026-12-22": [entry(CATEGORIES[1], "2026-12-21", 2)]}  # nothing on the 23rd
+
+        with patch("site_output.today", return_value=dt.date(2026, 12, 24)):  # Thursday
+            self.publish([entry(CATEGORIES[2], "2026-12-24", 3)], missed=missed)
+        self.assertEqual(asked, [["2026-12-22", "2026-12-23"]])
+        self.assertEqual(site_output.saved_days(self.output), ["2026-12-24", "2026-12-22", "2026-12-21"])
+        caught_up = (self.output / "archives/2026-12-22.html").read_text()
+        self.assertIn("2612.00002", caught_up)
+        self.assertIn('href="2026-12-24.html" rel="next"', caught_up)
+        self.assertIn('href="2026-12-21.html" rel="prev"', caught_up)
+        self.assertIn("<title>AMW - 2026-12-24</title>", (self.output / "index.html").read_text())
+
+    def test_edition_missed_on_friday_is_the_latest_page_on_saturday(self):
+        with patch("site_output.today", return_value=dt.date(2026, 12, 17)):
+            self.publish([entry(CATEGORIES[0], "2026-12-17")])
+        with patch("site_output.today", return_value=dt.date(2026, 12, 19)):
+            self.publish([], missed=lambda days: {day: [entry(CATEGORIES[1], day, 2)] for day in days})
+        home = (self.output / "index.html").read_text()
+        self.assertIn("<title>AMW - 2026-12-18</title>", home)
+        self.assertIn("no announcements on Saturdays and Sundays", home)
+
+    def test_nothing_is_asked_when_no_edition_is_missing(self):
+        def missed(days):
+            self.fail(f"asked for {days}")
+
+        for day in (17, 18, 21):  # Thursday, Friday, Monday
+            with patch("site_output.today", return_value=dt.date(2026, 12, day)):
+                self.publish([entry(CATEGORIES[0], f"2026-12-{day}")], missed=missed)
+
+    def test_failed_catch_up_is_reported_after_the_current_edition(self):
+        def missed(days):
+            raise RuntimeError("arXiv unreachable")
+
+        with patch("site_output.today", return_value=dt.date(2026, 12, 21)):
+            self.publish([entry(CATEGORIES[0], "2026-12-21")])
+        with patch("site_output.today", return_value=dt.date(2026, 12, 23)):
+            with self.assertRaisesRegex(RuntimeError, r"missed editions \(2026-12-22\).*unreachable"):
+                self.publish([entry(CATEGORIES[1], "2026-12-23")], missed=missed)
+        self.assertIn("<title>AMW - 2026-12-23</title>", (self.output / "index.html").read_text())
 
     def test_mathjax_in_published_paper_titles_and_abstracts(self):
         atom = amw.NS["a"]
