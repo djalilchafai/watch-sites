@@ -1,11 +1,13 @@
 """Mastodon and GitHub collection, and the status rules added to every daily prompt."""
+import gzip
 import io
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from test_twitter import aim
 
@@ -178,32 +180,84 @@ class CollectionCountTests(unittest.TestCase):
 
 
 class WebsiteCheckTests(unittest.TestCase):
-    def test_sites_without_readable_text_are_named(self):
-        sources = ["Blog — https://blog.example/ ; notes",
-                   "Tao — Mastodon https://mathstodon.xyz/@tao",
-                   {'id': 'src-0123456789ab', 'name': 'Site', 'kind': 'website',
-                    'url': 'https://site.example/', 'notes': '', 'enabled': True}]
-        labs = {'Lab': ('https://lab.example/', None, None)}
-        pages = {'https://blog.example/': '<p>' + 'word ' * 60 + '</p>',
-                 'https://site.example/': '<script>' + 'word ' * 500 + '</script><div id=app></div>'}
+    WORDS = '<p>' + 'word ' * 60 + '</p>'
+    EMPTY = '<script>' + 'word ' * 500 + '</script><div id=app></div>'
 
-        def fetch(request, timeout):
-            if request.full_url not in pages:
-                raise OSError('refused')
-            response = io.BytesIO(pages[request.full_url].encode())
-            response.__enter__ = lambda: response
-            return response
+    def check(self, pages, rendered, browser='/usr/bin/chromium'):
+        """pages: URL -> HTML, bytes (sent as gzip) or an exception; rendered: the same after JavaScript."""
+        sources = [{'id': 'src-0123456789ab', 'name': url.split('/')[2].split('.')[0], 'kind': 'website',
+                    'url': url, 'notes': '', 'enabled': True} for url in pages]
+
+        def render(_, url):
+            result = rendered[url]
+            if isinstance(result, list):  # One result per try.
+                result = result.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
         with patch.object(aim, 'read_sources', return_value=sources), \
-             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
-             patch.object(aim, 'urlopen', side_effect=lambda r, timeout: Page(pages, r)):
-            self.assertEqual(aim.check_websites(Path('/unused')), (3, ['Site', 'Lab']))
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, {}, clear=True), \
+             patch.object(aim, 'browser_path', return_value=browser), \
+             patch.object(aim, 'render_html', side_effect=render), \
+             patch.object(aim, 'urlopen', side_effect=lambda r, timeout: Page(pages[r.full_url])):
+            return aim.check_websites(Path('/unused'))
+
+    def test_list_of_websites(self):
+        sources = ["Blog — https://blog.example/ ; notes",
+                   "Tao — Mastodon https://mathstodon.xyz/@tao"]
+        with patch.object(aim, 'read_sources', return_value=sources), \
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, {'Lab': ('https://lab.example/', None, None)}, clear=True):
+            self.assertEqual([url for _, url in aim.website_list(Path('/unused'))],
+                             ['https://blog.example/', 'https://lab.example/'])
+
+    def test_browser_reads_only_the_empty_pages(self):
+        total, missing, pages = self.check(
+            {'https://blog.example/': self.WORDS, 'https://app.example/': self.EMPTY,
+             'https://void.example/': self.EMPTY, 'https://slow.example/': self.EMPTY},
+            {'https://app.example/': self.WORDS, 'https://void.example/': self.EMPTY,
+             'https://slow.example/': subprocess.TimeoutExpired('chromium', 30)})
+        self.assertEqual(total, 4)
+        self.assertEqual(missing, ['void (little text, even with a browser)', 'slow (browser timeout)'])
+        self.assertEqual([(p['name'], p['url']) for p in pages], [('app', 'https://app.example/')])
+        self.assertTrue(pages[0]['text'].startswith('word word'))
+
+    def test_a_stalled_browser_is_tried_once_more(self):
+        stall = subprocess.TimeoutExpired('chromium', 25)
+        url = 'https://app.example/'
+        self.assertEqual(self.check({url: self.EMPTY}, {url: [stall, self.WORDS]})[1], [])
+        self.assertEqual(self.check({url: self.EMPTY}, {url: [stall, stall, self.WORDS]})[1],
+                         ['app (browser timeout)'])
+
+    def test_causes_are_named(self):
+        _, missing, _ = self.check(
+            {'https://gone.example/': HTTPError('https://gone.example/', 404, 'Not Found', {}, None),
+             'https://late.example/': URLError(TimeoutError('timed out')),
+             'https://down.example/': OSError('refused')}, {})
+        self.assertEqual(missing, ['gone (HTTP 404)', 'late (timeout)', 'down (connection failed)'])
+
+    def test_no_browser(self):
+        self.assertEqual(self.check({'https://app.example/': self.EMPTY}, {}, browser=None),
+                         (1, ['app (needs JavaScript, no browser installed)'], []))
+
+    def test_long_name_keeps_its_cause_within_the_record_limit(self):
+        name = self.check({'https://' + 'x' * 120 + '.example/': self.EMPTY}, {}, browser=None)[1][0]
+        self.assertEqual(len(name), 100)
+        self.assertTrue(name.endswith('x (needs JavaScript, no browser installed)'))
+
+    def test_gzip_is_decompressed(self):
+        packed = gzip.compress(self.EMPTY.encode())
+        self.assertEqual(self.check({'https://zip.example/': gzip.compress(self.WORDS.encode())}, {}), (1, [], []))
+        self.assertEqual(self.check({'https://zip.example/': packed}, {'https://zip.example/': self.EMPTY})[1],
+                         ['zip (little text, even with a browser)'])
 
 
 class Page(io.BytesIO):
-    def __init__(self, pages, request):
-        if request.full_url not in pages:
-            raise OSError('refused')
-        super().__init__(pages[request.full_url].encode())
+    def __init__(self, content):
+        if isinstance(content, Exception):
+            raise content
+        packed = isinstance(content, bytes)
+        super().__init__(content if packed else content.encode())
+        self.headers = {'Content-Encoding': 'gzip'} if packed else {}
 
 
 class StatusRuleTests(unittest.TestCase):

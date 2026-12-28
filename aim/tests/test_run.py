@@ -48,7 +48,7 @@ class Installation(unittest.TestCase):
         """A research run whose network collectors and Codex are stubs."""
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'check_websites', return_value=(0, [])), \
+             patch.object(aim, 'check_websites', return_value=(0, [], [])), \
              patch.object(aim, 'collect_github', return_value=([], [], (0, []))), \
              patch.object(aim, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
             code = aim.main(self.common + list(options))
@@ -306,7 +306,7 @@ class RunTests(Installation):
         answer['items'][1]['published_date'] = (first - timedelta(days=1)).isoformat()
         with patch.object(aim, 'collect_bluesky', return_value=[]), \
              patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'check_websites', return_value=(0, [])), \
+             patch.object(aim, 'check_websites', return_value=(0, [], [])), \
              patch.object(aim, 'run_engine', side_effect=fake_codex(answer)), self.assertLogs(level='INFO'):
             complete = aim.bootstrap_month(self.root, max_days=1, now=now)
         self.assertFalse(complete)

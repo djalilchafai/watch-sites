@@ -11,7 +11,9 @@ presented in [this blog post](https://djalil.chafai.net/blog/2026/12/20/aim-amw-
 
 AIM requires Python 3.11 or later on Linux, the Codex CLI or Claude Code, and
 [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`; on Debian:
-`apt install bubblewrap`). The script uses only the standard library. It is
+`apt install bubblewrap`). Chromium or Google Chrome is optional (on Debian:
+`apt install chromium`): without it, the websites that need JavaScript are
+reported as unreadable. The script uses only the standard library. It is
 released under the [MIT licence](../LICENSE).
 
 ## Local settings
@@ -130,9 +132,12 @@ and beside it what AIM read itself, channel by channel, as fractions counted by
 the program: for example `GH 22/22 · Web 24/34 · X 19/19 · BS 6/6 · MA 4/4`
 (GitHub, websites, X, Bluesky, Mastodon; hovering shows the full name and the
 count in words). Web counts the websites of the sources and of the labs that
-answer with readable text without JavaScript, checked by the program just
-before the research; the research receives the list of unreadable ones. It is
-not a record of the pages the research opened. Each
+the program could read just before the research. A page almost empty without
+JavaScript is read again with a headless browser, if `chromium` or
+`google-chrome` is installed (optional), and its text is given to the research.
+The research also receives the list of the unreadable websites, each with its
+cause (HTTP error, timeout, little text). It is not a record of the pages the
+research opened. Each
 channel has its colour; a channel not fully read is shown in orange, and a click
 on it lists the organizations or accounts not read, with a link to the coverage
 notes. An

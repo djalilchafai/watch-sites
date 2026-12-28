@@ -6,7 +6,7 @@ dated archive. They are presented in
 
 | Site | What it watches | Needs |
 | --- | --- | --- |
-| [AIM · AI & Maths Watch](aim/) | research news on AI for mathematics, researched and summarized by the Codex CLI | Linux, Codex CLI, bubblewrap |
+| [AIM · AI & Maths Watch](aim/) | research news on AI for mathematics, researched and summarized by the Codex CLI | Linux, Codex CLI, bubblewrap; optional: Chromium |
 | [AMW · arXiv Math Watch](amw/) | the daily arXiv announcements in mathematics, ranked by your keywords and authors | — |
 | [TCW · Tau Ceti Watch](tcw/) | the Tau Ceti Lean library and the roadmaps you follow | `git` |
 
