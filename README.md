@@ -23,6 +23,10 @@ watch-sites/
 ├── aim/  amw/  tcw/  one directory per site: program, cron script, README, tests
 ```
 
+The last line of each page gives its generation time and the last commit of the code that
+made it, for example `Code bb45fd3, 28 Dec 2026`; `modified` is added when the files in use
+differ from that commit. Saved editions keep their own.
+
 Each site keeps its settings in an owner-only private directory, outside the
 repository and outside the published pages, for example:
 

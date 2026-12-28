@@ -3,10 +3,12 @@ the source link and safe page writes. Standard library only."""
 
 import base64
 from datetime import date, datetime
+import functools
 import html
 import os
 import re
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -33,10 +35,30 @@ def page_title(site, detail=""):
     return html.escape(" – ".join(filter(None, (acronym, name, detail))), quote=False)
 
 
+@functools.cache
+def code_version():
+    """The code at work, as its last commit: bb45fd3, 18 Dec 2026; "modified" is added when files
+    differ from that commit. Empty outside a git clone."""
+    def git(*command):
+        return subprocess.run(["git", "-C", str(ROOT), *command], capture_output=True, text=True,
+                              check=True, timeout=10).stdout.strip()
+    try:
+        commit, day = git("log", "-1", "--format=%h %cs").split()
+        modified = git("status", "--porcelain", "--untracked-files=no")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ""
+    return f"{commit}, {english_date(day)}" + (", modified" if modified else "")
+
+
+def code_stamp(version):
+    """What follows the generation time of a page, plain text: each saved edition keeps its own."""
+    return f" · Code {html.escape(version)}" if version else ""
+
+
 def generated_now():
-    """The generation time of a page: 18 Dec 2026 · 08:00 CET."""
+    """The generation time of a page and its code: 18 Dec 2026 · 08:00 CET · Code bb45fd3, 18 Dec 2026."""
     now = datetime.now().astimezone()
-    return f"{english_date(now)} · {now:%H:%M %Z}"
+    return f"{english_date(now)} · {now:%H:%M %Z}{code_stamp(code_version())}"
 
 
 def source_link(site):

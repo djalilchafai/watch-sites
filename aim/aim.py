@@ -1977,8 +1977,9 @@ ABOUT = ('<strong>Automated digest, not reviewed, and may contain errors. Tries 
          'dates and does not assess correctness or priority of results.</strong>')
 
 
-def generation_line(generated):
-    return GITHUB_LINK + ' · Generated on ' + english_date(generated) + generated.strftime(' · %H:%M %Z')
+def generation_line(generated, code=''):
+    return (GITHUB_LINK + ' · Generated on ' + english_date(generated) + generated.strftime(' · %H:%M %Z')
+            + watch_common.code_stamp(code))
 
 
 def edition_navigation(names, current, archive=False, up=None, label='Browse editions'):
@@ -2164,7 +2165,7 @@ def browse_page(records, names, demo=False, sites=''):
     latest = max(records.values(), key=lambda record: datetime.fromisoformat(record['generated_at']),
                  default=None)
     parts += ['</main><footer class="footer"><p>' + ABOUT + '<br>'
-              + (generation_line(datetime.fromisoformat(latest['generated_at']).astimezone(PARIS))
+              + (generation_line(datetime.fromisoformat(latest['generated_at']).astimezone(PARIS), latest.get('code', ''))
                  if latest else GITHUB_LINK) + '</p></footer></div>',
               '<script>' + PAGE_JS + '</script></body></html>\n']
     return with_mathjax('\n'.join(parts))
@@ -2172,7 +2173,7 @@ def browse_page(records, names, demo=False, sites=''):
 
 def page(digest, generated, start, archive_names, archive=False, demo=False,
          current_archive=None, window_end=None, retrospective=False, edition_date=None, sites='',
-         collection=None):
+         collection=None, code=''):
     """Render trusted structure and escaped plain text; MathJax only if there is a formula."""
     e = html.escape
     date_label = english_date(edition_date if retrospective else generated)
@@ -2315,7 +2316,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               'facts, links and scientific assessments still require verification.">' + ABOUT + '</p>',
               '<details class="utility" id="coverage">',
               # Last line: the source and date, then the notes, unfolded on a click.
-              '<summary class="footer-line"><span>' + generation_line(generated)
+              '<summary class="footer-line"><span>' + generation_line(generated, code)
               + ' · <span class="utility-more">Coverage and limitations</span></span>'
               '<span class="toggle-icon" aria-hidden="true"></span></summary>',
               '<div class="utility-body"><ul>']
@@ -2374,6 +2375,8 @@ def validate_record(record):
     validate_digest(record['digest'], generated.astimezone(PARIS).date())
     if record['digest']['status'] == 'failed':
         raise ValueError("A failed research run cannot be republished")
+    if not isinstance(record.get('code', ''), str) or len(record.get('code', '')) > 60:
+        raise ValueError("code must be a short text")
     collection = record.get('collection', [])
     if not isinstance(collection, list) or not all(
             isinstance(c, list) and len(c) == 4 and c[0] in CHANNELS
@@ -2396,7 +2399,7 @@ def record_page(record, archive_names, archive, sites=''):
     return page(record['digest'], datetime.fromisoformat(record['generated_at']).astimezone(PARIS),
                 datetime.fromisoformat(record['window_start']).astimezone(PARIS), archive_names,
                 archive=archive, current_archive=record['archive'], sites=sites,
-                collection=record.get('collection'), **options)
+                collection=record.get('collection'), code=record.get('code', ''), **options)
 
 
 def saved_editions(root):
@@ -2747,7 +2750,8 @@ def bootstrap_month(root, max_days=None, now=None):
                                 "not dated on this day")
             record = {"generated_at": generated.isoformat(), "window_start": start.isoformat(),
                       "window_end": end.isoformat(), "edition_date": day.isoformat(),
-                      "retrospective": True, "archive": archive, "digest": digest}
+                      "retrospective": True, "archive": archive, "digest": digest,
+                      "code": watch_common.code_version()}
             validate_record(record)
         publish_history_record(root, record)
         completed[day.isoformat()] = {"archive": archive, "status": record["digest"]["status"]}
@@ -3123,7 +3127,7 @@ def update(root, refresh=False):
         digest = merge_refresh(digest, same_day_editions(root, now))
     # No mechanical deduplication: corrections may reuse the same URLs.
     record = {"generated_at": now.isoformat(), "window_start": start.isoformat(),
-              "archive": stem + ".html", "digest": digest,
+              "archive": stem + ".html", "digest": digest, "code": watch_common.code_version(),
               "pending_leads": pending, "lead_reviews": decisions,
               "collection": collection_counts(github_checked, context['direct_social_feeds'], x_feeds,
                                               context['website_check']['counts'])}

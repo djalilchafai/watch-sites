@@ -4,7 +4,7 @@ from pathlib import Path
 import stat
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.request import Request
 
 import watch_common as common
@@ -25,6 +25,16 @@ class CommonTests(unittest.TestCase):
         page = '<head><link rel="icon" href="old"><title>Old</title></head><title>kept</title>'
         self.assertEqual(common.refresh_head(page, "tcw", "1 Jan 2026"),
                          f"<head>{common.icon('tcw')[1]}<title>TCW – Tau Ceti Watch – 1 Jan 2026</title></head><title>kept</title>")
+
+    def test_a_page_names_the_commit_of_its_code(self):
+        with patch.object(common.subprocess, "run") as run:
+            for status, expected in (("", "bb45fd3, 28 Dec 2026"), (" M aim/aim.py", "bb45fd3, 28 Dec 2026, modified")):
+                run.side_effect = [Mock(stdout="bb45fd3 2026-12-28\n"), Mock(stdout=status)]
+                self.assertEqual(common.code_version.__wrapped__(), expected)
+            run.side_effect = FileNotFoundError("git")
+            self.assertEqual(common.code_version.__wrapped__(), "")
+        self.assertEqual(common.code_stamp("bb45fd3, 28 Dec 2026"), " · Code bb45fd3, 28 Dec 2026")
+        self.assertEqual(common.code_stamp(""), "")
 
     def test_the_github_token_is_optional_and_sent_only_to_the_api(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {"XDG_CONFIG_HOME": work}, clear=False):
