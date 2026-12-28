@@ -44,8 +44,7 @@ def source_link(site):
 
 # On hover, the M and W of a logo turn upside down and back: AIM gets its W.
 LOGO_STYLE = """<style>
-.brand-icon{height:26px;flex:none}
-@media(max-width:400px){.brand-icon{height:19px}}
+.brand-icon{height:19px;flex:none}
 .brand-icon .turn{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){a:hover>.brand-icon .turn,a:focus-visible>.brand-icon .turn{animation:turn 3.6s ease-in-out infinite}}
 @keyframes turn{0%{transform:none}17%,50%{transform:rotate(180deg)}67%,100%{transform:rotate(360deg)}}
