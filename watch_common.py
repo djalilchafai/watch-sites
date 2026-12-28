@@ -25,6 +25,13 @@ def english_date(value):
     return f"{value.day} {MONTHS[value.month - 1]} {value.year}"
 
 
+def page_title(site, detail=""):
+    """The browser tab title, alike on the three sites and escaped: AIM – AI & Maths Watch – 28 Dec 2026.
+    The acronym comes first, so that it stays visible in a narrow tab."""
+    acronym, name = next((acronym, name) for key, acronym, name in WATCH_SITES if key == site)
+    return html.escape(" – ".join(filter(None, (acronym, name, detail))), quote=False)
+
+
 def generated_now():
     """The generation time of a page: 18 Dec 2026 · 08:00 CET."""
     now = datetime.now().astimezone()

@@ -321,6 +321,8 @@ def refresh_pages(output_dir):
 
 
 def page(title, top, body, has_papers=False, heading="", generated=None):
+    """title: the date of the edition (YYYY-MM-DD), or the name of the page."""
+    detail = english_date(title) if re.fullmatch(r"\d{4}-\d\d-\d\d", title) else title
     script = f"<script>{PAPER_SCRIPT}</script>" if has_papers else ""
     mathjax = MATHJAX if has_papers else ""
     main_heading = f"<h2>{heading}</h2>\n" if heading else ""
@@ -330,7 +332,7 @@ def page(title, top, body, has_papers=False, heading="", generated=None):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 {FAVICON_LINK}
-<title>AMW - {title}</title>
+<title>{watch_common.page_title("amw", detail)}</title>
 <style>{STYLE}</style>
 {mathjax}</head>
 <body>

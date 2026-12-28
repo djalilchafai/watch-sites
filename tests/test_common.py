@@ -16,6 +16,11 @@ class CommonTests(unittest.TestCase):
         self.assertEqual(common.english_date(date(2026, 1, 31)), "31 Jan 2026")
         self.assertEqual(common.english_date(datetime(2026, 7, 4, 8, 0)), "4 Jul 2026")
 
+    def test_tab_titles_are_alike_on_the_three_sites(self):
+        self.assertEqual(common.page_title("aim", "28 Dec 2026"), "AIM – AI &amp; Maths Watch – 28 Dec 2026")
+        self.assertEqual(common.page_title("amw", "Archives"), "AMW – arXiv Math Watch – Archives")
+        self.assertEqual(common.page_title("tcw"), "TCW – Tau Ceti Watch")
+
     def test_the_github_token_is_optional_and_sent_only_to_the_api(self):
         with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, {"XDG_CONFIG_HOME": work}, clear=False):
             os.environ.pop("GITHUB_TOKEN", None)

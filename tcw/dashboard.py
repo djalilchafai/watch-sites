@@ -455,7 +455,7 @@ def listing(days, tools, sites):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 {FAVICON_LINK}
-<title>Tau Ceti Watch · Archives</title>
+<title>{watch_common.page_title("tcw", "Archives")}</title>
 <style>{css}</style>
 </head>
 <body>
@@ -498,7 +498,7 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 {FAVICON_LINK}
-<title>Tau Ceti Watch{" · Personal" if private else ""}</title>
+<title>{watch_common.page_title("tcw", watch_common.english_date(date.today()) + (" – Personal" if private else ""))}</title>
 <style>{css}</style>
 </head>
 <body>

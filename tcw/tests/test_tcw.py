@@ -423,6 +423,8 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.site("--offline"), (0, ""))
         self.assertIn("&lt;My &amp; roadmap&gt;", self.page())
         self.assertIn('id="personal"', self.page())
+        self.assertRegex(self.page(), r"<title>TCW – Tau Ceti Watch – \d{1,2} \w{3} \d{4}</title>")
+        self.assertRegex(self.personal.read_text(encoding="utf-8"), r"<title>TCW – .* – Personal</title>")
         for secret in ("Secret next step", "Secret note", "Secret milestone", "Private view"):
             self.assertNotIn(secret, self.page())
         self.assertIn("Secret note", self.personal.read_text(encoding="utf-8"))

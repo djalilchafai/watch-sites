@@ -2089,7 +2089,7 @@ def browse_page(records, names, demo=False, sites=''):
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              '<meta name="color-scheme" content="light">',
              FAVICON_LINK,
-             '<title>Browse archive — AI &amp; Maths</title><style>' + PAGE_CSS + '</style></head><body>',
+             '<title>' + watch_common.page_title("aim", "Archives") + '</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
              '<div class="masthead-brand"><a class="brand" href="index.html">' + BRAND_ICON + 'AI &amp; Maths Watch</a></div>',
@@ -2176,9 +2176,6 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
          collection=None):
     """Render trusted structure and escaped plain text; MathJax only if there is a formula."""
     e = html.escape
-    title = "AI and Mathematics Research Watch"
-    if demo:
-        title = "FICTIONAL DEMO — " + title
     date_label = english_date(edition_date if retrospective else generated)
     stamp = english_date(generated) + generated.strftime(" · %H:%M %Z")
     window_end = window_end or generated
@@ -2228,7 +2225,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         '<meta name="description" content="A daily research digest on AI and mathematics, with sources and caveats.">',
         '<meta name="color-scheme" content="light">',
         FAVICON_LINK,
-        "<title>" + e(title) + " — " + e(date_label) + "</title>",
+        "<title>" + ("FICTIONAL DEMO – " if demo else "") + watch_common.page_title("aim", date_label) + "</title>",
         "<style>" + PAGE_CSS + "</style></head><body>",
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',

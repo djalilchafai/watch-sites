@@ -61,9 +61,9 @@ class PublicationTest(unittest.TestCase):
         archive = (self.output / "archives/2026-12-15.html").read_text()
         latest = (self.output / "archives/2026-12-16.html").read_text()
         listing = (self.output / "archives/index.html").read_text()
-        self.assertIn("<title>AMW - 2026-12-16</title>", home)
-        self.assertIn("<title>AMW - 2026-12-15</title>", archive)
-        self.assertIn("<title>AMW - Archives</title>", listing)
+        self.assertIn("<title>AMW – arXiv Math Watch – 16 Dec 2026</title>", home)
+        self.assertIn("<title>AMW – arXiv Math Watch – 15 Dec 2026</title>", archive)
+        self.assertIn("<title>AMW – arXiv Math Watch – Archives</title>", listing)
         for document, day in ((home, "2026-12-16"), (archive, "2026-12-15")):
             nav = document.split('<nav aria-label="Navigation">', 1)[1].split("</nav>", 1)[0]
             label = {"2026-12-16": "16 Dec 2026", "2026-12-15": "15 Dec 2026"}[day]
@@ -227,7 +227,7 @@ class PublicationTest(unittest.TestCase):
         self.assertIn("2612.00002", caught_up)
         self.assertIn('href="2026-12-24.html" rel="next"', caught_up)
         self.assertIn('href="2026-12-21.html" rel="prev"', caught_up)
-        self.assertIn("<title>AMW - 2026-12-24</title>", (self.output / "index.html").read_text())
+        self.assertIn("<title>AMW – arXiv Math Watch – 24 Dec 2026</title>", (self.output / "index.html").read_text())
 
     def test_edition_missed_on_friday_is_the_latest_page_on_saturday(self):
         with patch("site_output.today", return_value=dt.date(2026, 12, 17)):
@@ -235,7 +235,7 @@ class PublicationTest(unittest.TestCase):
         with patch("site_output.today", return_value=dt.date(2026, 12, 19)):
             self.publish([], missed=lambda days: {day: [entry(CATEGORIES[1], day, 2)] for day in days})
         home = (self.output / "index.html").read_text()
-        self.assertIn("<title>AMW - 2026-12-18</title>", home)
+        self.assertIn("<title>AMW – arXiv Math Watch – 18 Dec 2026</title>", home)
         self.assertIn("no announcements on Saturdays and Sundays", home)
 
     def test_nothing_is_asked_when_no_edition_is_missing(self):
@@ -255,7 +255,7 @@ class PublicationTest(unittest.TestCase):
         with patch("site_output.today", return_value=dt.date(2026, 12, 23)):
             with self.assertRaisesRegex(RuntimeError, r"missed editions \(2026-12-22\).*unreachable"):
                 self.publish([entry(CATEGORIES[1], "2026-12-23")], missed=missed)
-        self.assertIn("<title>AMW - 2026-12-23</title>", (self.output / "index.html").read_text())
+        self.assertIn("<title>AMW – arXiv Math Watch – 23 Dec 2026</title>", (self.output / "index.html").read_text())
 
     def test_mathjax_in_published_paper_titles_and_abstracts(self):
         atom = amw.NS["a"]
