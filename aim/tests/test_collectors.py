@@ -206,9 +206,17 @@ class WebsiteCheckTests(unittest.TestCase):
         sources = ["Blog — https://blog.example/ ; notes",
                    "Tao — Mastodon https://mathstodon.xyz/@tao"]
         with patch.object(aim, 'read_sources', return_value=sources), \
-             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, {'Lab': ('https://lab.example/', None, None)}, clear=True):
+             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, {
+                 'Lab': ('https://lab.example/', None, None), 'No page': (None, None, 'no-page')}, clear=True):
             self.assertEqual([url for _, url in aim.website_list(Path('/unused'))],
                              ['https://blog.example/', 'https://lab.example/'])
+
+    def test_labs_without_a_page_of_news(self):
+        for lab, (website, _, org) in aim.PRIORITY_RESEARCH_CHANNELS.items():
+            self.assertTrue(website or org, lab)
+        self.assertTrue(aim.official_research_channel('https://www.stepfun.com/article'))
+        self.assertTrue(aim.official_research_channel('https://github.com/stepfun-ai/model'))
+        self.assertFalse(aim.official_research_channel('https://unknown.example/article'))
 
     def test_browser_reads_only_the_empty_pages(self):
         total, missing, pages = self.check(

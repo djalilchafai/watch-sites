@@ -522,7 +522,8 @@ def source_prompt_entries(root):
 # Lab: (official website, X account, GitHub organization).  Many lab websites
 # need JavaScript, which Codex cannot run: the program reads them with Chromium
 # (check_websites), and their GitHub organizations, read through the public API,
-# carry the same releases (models, provers, papers, code).
+# carry the same releases (models, provers, papers, code).  No website (None) when
+# it has no page of news: only a commercial home page.
 # In this order, which is the priority of the GitHub organizations (github_orgs): mathematics first.
 PRIORITY_RESEARCH_CHANNELS = {
     'Google DeepMind': ('https://deepmind.google/blog/', 'googledeepmind', 'google-deepmind'),
@@ -533,7 +534,7 @@ PRIORITY_RESEARCH_CHANNELS = {
     'Shanghai AI Laboratory / InternLM': ('https://www.shlab.org.cn/research', None, 'internlm'),
     'Project Numina': ('https://projectnumina.ai/research.html', 'projectnumina', 'project-numina'),
     'Axiom': ('https://axiommath.ai/', 'axiommathai', 'axiommath'),
-    'Harmonic': ('https://harmonic.fun/', 'harmonicmath', 'harmonic-ai'),
+    'Harmonic': ('https://www.harmonic.fun/news', 'harmonicmath', 'harmonic-ai'),
     'Math, Inc.': ('https://www.math.inc/blog', None, 'math-inc'),
     'Alibaba Qwen': ('https://qwen.ai/research', None, 'qwenlm'),
     'Moonshot AI / Kimi': ('https://www.kimi.com/blog/', None, 'moonshotai'),
@@ -541,12 +542,12 @@ PRIORITY_RESEARCH_CHANNELS = {
     'Zhipu AI / Z.ai': ('https://docs.z.ai/release-notes/new-released', None, 'zai-org'),
     'MiniMax': ('https://www.minimax.io/blog', None, 'minimax-ai'),
     'Tencent Hunyuan / Hy': ('https://www.tencent.com/en-us/media.html', None, 'tencent-hunyuan'),
-    'StepFun': ('https://www.stepfun.com/', None, 'stepfun-ai'),
+    'StepFun': (None, None, 'stepfun-ai'),
     'Xiaomi MiMo': ('https://mimo.mi.com/docs/news', None, 'xiaomimimo'),
     'Meituan LongCat': ('https://longcat.chat/platform/docs/change-log', None, 'meituan-longcat'),
-    'Ant Group / InclusionAI': ('https://www.antgroup.com/en/technology', None, 'inclusionai'),
-    '01.AI / Yi': ('https://www.01.ai/portfolio/items/yi', None, '01-ai'),
-    'Baichuan AI': ('https://www.baichuan-ai.com/', None, 'baichuan-inc'),
+    'Ant Group / InclusionAI': ('https://www.antgroup.com/en/news-media/press-releases', None, 'inclusionai'),
+    '01.AI / Yi': ('https://www.01.ai/newsroom.html', None, '01-ai'),
+    'Baichuan AI': (None, None, 'baichuan-inc'),
     'Baidu ERNIE': ('https://ernie.baidu.com/research/', None, None),
     'Huawei Pangu': ('https://www.huawei.com/en/news', None, None),
     'Yau Laboratory Alliance for Mathematics and Artificial Intelligence': (
@@ -659,7 +660,8 @@ def website_list(root):
                 continue
             sites.setdefault(url, source['name'])
     for lab, (website, _, _) in PRIORITY_RESEARCH_CHANNELS.items():
-        sites.setdefault(website, lab)
+        if website:
+            sites.setdefault(website, lab)
     return [(name, url) for url, name in sites.items()]
 
 
@@ -868,8 +870,8 @@ MATH_RESEARCH_LEAD = re.compile(
     r'|数学|定理|猜想|反例|形式化|数论|几何|代数|密码学', re.I)
 
 
-# Hosts of official articles that differ from the host of the lab's page above (Z.ai: its documentation).
-OTHER_OFFICIAL_HOSTS = ('z.ai',)
+# Hosts of official articles that are not the host of a lab's page above.
+OTHER_OFFICIAL_HOSTS = ('z.ai', 'stepfun.com', 'baichuan-ai.com')
 
 
 def official_research_channel(url):
@@ -878,8 +880,8 @@ def official_research_channel(url):
     host = (parts.hostname or '').removeprefix('www.')
     path = parts.path.lower().strip('/').split('/')
     for website, handle, org in PRIORITY_RESEARCH_CHANNELS.values():
-        domain = urlsplit(website).hostname.removeprefix('www.')
-        if host in (domain, *OTHER_OFFICIAL_HOSTS) and parts.path.strip('/'):
+        domain = (urlsplit(website or '').hostname or '').removeprefix('www.')
+        if host and host in (domain, *OTHER_OFFICIAL_HOSTS) and parts.path.strip('/'):
             return True
         if host == 'github.com' and len(path) >= 2 and path[0] == org:
             return True
@@ -2627,7 +2629,8 @@ def build_prompt(root, now, previous, refresh=False):
     context = {"now": now.isoformat(), "window_start": start.isoformat(),
                "catchup_capped_at_7_days": requested_start < start,
                "sources_to_check": sources, "previous_items": recent[-84:],
-               "official_research_channels": {lab: urls[0] for lab, urls in PRIORITY_RESEARCH_CHANNELS.items()},
+               "official_research_channels": {lab: urls[0] or 'https://github.com/' + urls[2]
+                                              for lab, urls in PRIORITY_RESEARCH_CHANNELS.items()},
                "direct_social_feeds": collect_bluesky(root, start, now) + collect_mastodon(root, start, now),
                "direct_x_feeds": collect_twitter(root, start, now),
                "website_check": website_check(root),
@@ -2706,7 +2709,8 @@ def build_history_prompt(root, day, generated):
                "window_start": start.isoformat(), "window_end": end.isoformat(),
                "window_end_exclusive": True, "mode": "retrospective",
                "sources_to_check": sources, "previous_items": previous_items[-84:],
-               "official_research_channels": {lab: urls[0] for lab, urls in PRIORITY_RESEARCH_CHANNELS.items()},
+               "official_research_channels": {lab: urls[0] or 'https://github.com/' + urls[2]
+                                              for lab, urls in PRIORITY_RESEARCH_CHANNELS.items()},
                "direct_social_feeds": collect_bluesky(root, start, end) + collect_mastodon(root, start, end),
                "direct_x_feeds": collect_twitter(root, start, end),
                "output_language": "English (en)"}
