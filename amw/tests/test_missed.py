@@ -16,7 +16,8 @@ def listing(total, *editions):
 
 
 def api(*ids):
-    entries = "".join(f"<entry><id>http://arxiv.org/abs/{paper}v1</id></entry>" for paper in ids)
+    entries = "".join(f"<entry><id>http://arxiv.org/abs/{paper}v1</id>"
+                      "<published>2026-12-20T10:00:00Z</published></entry>" for paper in ids)
     return f'<feed xmlns="{amw.NS["a"]}">{entries}</feed>'.encode()
 
 
@@ -65,6 +66,35 @@ class MissedEditionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "1 of 2 papers"):
             self.fetch([listing(2, ("Tue, 22 Dec 2026", ["2612.00001", "2612.00002"])),
                         api("2612.00001")], ["2026-12-22"])
+
+
+class TruncatedFeedTests(unittest.TestCase):
+    """A feed that reaches arXiv's limit, lowered here to two entries."""
+
+    def fetch(self, *answers):
+        with patch("amw.fetch_arxiv", side_effect=answers), patch("time.sleep"), \
+                patch("amw.FEED_CAP", 2), patch("builtins.print"):
+            return amw.fetch_entries(["math", "stat"])
+
+    @staticmethod
+    def feed(*ids):
+        return api(*ids).replace(b"2026-12-20T10:00:00Z", b"2026-12-29T00:00:00-05:00")
+
+    def test_truncated_feed_is_replaced_by_the_listing_of_the_day(self):
+        entries, failed = self.fetch(
+            self.feed("2612.00001", "2612.00002"),
+            listing(4, ("Tue, 29 Dec 2026", ["2612.00001", "2612.00002", "2612.00003"]),
+                    ("Mon, 28 Dec 2026", ["2612.00000"])),
+            api("2612.00001", "2612.00002", "2612.00003"),
+            self.feed("2612.00003"))  # cross-listed: kept once
+        self.assertEqual(failed, [])
+        self.assertEqual([amw.paper_id(entry) for entry in entries], ["2612.00001", "2612.00002", "2612.00003"])
+        self.assertEqual({entry.findtext("a:published", namespaces=amw.NS)[:10] for entry in entries}, {"2026-12-29"})
+
+    def test_archive_is_failed_when_the_listing_cannot_replace_the_feed(self):
+        for answer in (b"<html>Sorry</html>", listing(1, ("Mon, 28 Dec 2026", ["2612.00000"])), OSError("down")):
+            _, failed = self.fetch(self.feed("2612.00001", "2612.00002"), answer, self.feed("2612.00003"))
+            self.assertEqual(failed, ["math (feed truncated at arXiv's limit of 2 entries, and listing not read)"])
 
 
 if __name__ == "__main__":

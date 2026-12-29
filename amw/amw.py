@@ -470,8 +470,9 @@ def watched_archives(rules):
 def fetch_entries(archives):
     """Return unique entries from all archives, together with failed archives.
 
-    Warn when an archive cannot be read or its feed is truncated; each failed archive
-    comes with its reason, e.g. "cs (feed truncated at arXiv's limit of 2000 entries)".
+    A feed truncated at arXiv's limit is replaced by the listing of the same day, which
+    is complete. Warn when an archive cannot be read; each failed archive comes with its
+    reason, e.g. "cs (feed unreadable: timed out)".
     """
     entries, seen, failed = [], set(), []
     for i, archive in enumerate(archives):
@@ -488,11 +489,15 @@ def fetch_entries(archives):
             continue
         feed_entries = root.findall("a:entry", NS)
         if len(feed_entries) >= FEED_CAP:
-            print(f"Warning: feed {archive} was truncated at {FEED_CAP} entries.",
-                  file=sys.stderr)
-            failed.append(f"{archive} (feed truncated at arXiv's limit of {FEED_CAP} entries)")
+            truncated = f"feed truncated at arXiv's limit of {FEED_CAP} entries"
+            try:
+                feed_entries = listed_entries(archive, feed_entries)
+                print(f"{archive}: {truncated}; {len(feed_entries)} new papers read in arXiv's listing instead.")
+            except (RuntimeError, OSError, ET.ParseError) as e:
+                print(f"Warning: {archive}: {truncated}; listing not read ({e}).", file=sys.stderr)
+                failed.append(f"{archive} ({truncated}, and listing not read)")
         for entry in feed_entries:
-            eid = entry.findtext("a:id", default="", namespaces=NS)
+            eid = paper_id(entry)
             if eid not in seen:
                 seen.add(eid)
                 entries.append(entry)
@@ -561,6 +566,18 @@ def fetch_missed(archives, days):
                 ET.SubElement(entry, f"{{{NS['arxiv']}}}announce_type").text = "new"
             editions[day] += entries
     return editions
+
+
+def listed_entries(archive, feed_entries):
+    """Return the entries of the edition of a truncated feed, all of them, from arXiv's listing and API."""
+    published = max(entry.findtext("a:published", default="", namespaces=NS) for entry in feed_entries)
+    entries = fetch_missed([archive], [published[:10]]).get(published[:10])
+    if not entries:
+        raise RuntimeError(f"no {published[:10]} edition in the listing")
+    for entry in entries:
+        # As in the feeds, the date of the edition instead of that of the submission.
+        entry.find("a:published", NS).text = published
+    return entries
 
 
 def select_papers(entries, rules):
