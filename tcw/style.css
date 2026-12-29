@@ -64,6 +64,11 @@ html { scrollbar-gutter: stable; }
 }
 .eyebrow span { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
 .intro { margin: 0; font-size: .9rem; color: #d4dfef; }
+.news { align-items: baseline; }
+.news .eyebrow { align-items: baseline; }
+.news .intro { flex: 1 1 24rem; font-size: .84rem; }
+.news .intro > span { display: block; }
+.news strong { color: var(--text); font-weight: 650; }
 .panel { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
 .cyan { --accent: var(--cyan); }
 .purple { --accent: var(--purple); }
