@@ -16,6 +16,18 @@ AIM requires Python 3.11 or later on Linux, the Codex CLI or Claude Code, and
 reported as unreadable. The script uses only the standard library. It is
 released under the [MIT licence](../LICENSE).
 
+## Modules
+
+`aim.py` is the command: it reads the options and starts the work. Each other file does one thing.
+
+- `daily.py`: the edition of the day; `history.py`: the rebuilding of past days
+- `watch_websites.py`, `watch_github.py`, `watch_twitter.py`, `watch_bluesky.py`, `watch_mastodon.py`:
+  what the program reads itself, before the engine
+- `prompts.py`: the instructions given to the engine; `engines.py`: Codex or Claude, and its sandbox
+- `digests.py`: what a digest is, its validation; `research_leads.py`: what the engine left out, reviewed
+- `source_list.py`: the sources and the lab table; `private_files.py`: the private directory
+- `edition_files.py`: the saved editions; `html_pages.py`, `page.css`, `page.js`: the public pages
+
 ## Local settings
 
 Configuration, state, credentials and logs stay in an owner-only private
@@ -294,7 +306,7 @@ organization. Without credentials, GitHub allows 60 requests an hour per public
 IP address; an optional token raises it to 5,000 (see the
 [main README](../README.md#optional-github-token-aim-and-tcw)).
 The list is ordered on purpose, and the order is the priority: the
-organizations of the lab table in `aim.py`, in its order, then those added as
+organizations of the lab table in `source_list.py`, in its order, then those added as
 sources, in theirs. When the limit is reached, collection stops there: the last
 organizations are the ones skipped, the coverage notes and the orange GitHub
 chip name them. To give an organization priority, move it up; the order does not

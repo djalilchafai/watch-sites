@@ -25,61 +25,30 @@ def today():
 
 FAVICON, FAVICON_LINK = icon("amw")
 
-STYLE = """
-* { box-sizing: border-box; }
-:root { color-scheme: light; background: #f7f5ef; color: #202b29; }
-body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 system-ui, sans-serif; }
+STYLE = watch_common.STYLE + """body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 system-ui, sans-serif; }
 /* The line is as wide as the text, as in AIM and TCW. */
-header { border-bottom: 1px solid #29554b; }
+header { border-bottom: 1px solid var(--rule); }
 header > nav { min-height: 56px; flex-wrap: nowrap; }
 header h1, .edition-date { white-space: nowrap; }
-/* Header, as in AIM and TCW: name and date; search, all editions, previous and next;
-   the sister sites. The tools and the sister sites have the same size and place on
-   the three sites, so that the mouse need not move from one site to the next. */
-[hidden] { display: none !important; }
 nav { display: flex; align-items: center; gap: 12px; }
-.edition-date { color: #53625a; font-size: 13px; }
-html { scrollbar-gutter: stable; }
-.site-tools { display: flex; align-items: center; gap: 12px; margin: 12px 0 0 auto; align-self: flex-start; }
-.site-search input { box-sizing: border-box; width: clamp(120px, calc(100vw - 700px), 260px); height: 32px;
-                     margin: 0; padding: 5px 10px; border: 1px solid #b3c2b9; border-radius: 5px;
-                     background: #fffdf8; color: #202b29; font: 14px/20px system-ui, sans-serif; }
-.edition-pager { display: flex; gap: 6px; }
-.nav-arrow { display: inline-grid; place-items: center; box-sizing: border-box; width: 38px; height: 32px;
-             border: 1px solid #b3c2b9; border-radius: 5px; background: #e8eee8; color: #1a584a;
-             font: 18px/1 system-ui, sans-serif; text-decoration: none; }
-a.nav-arrow:hover { background: #dce8df; }
-.nav-arrow[aria-disabled] { color: #53625a; background: transparent; border-color: #c8d1c9; }
-.nav-arrow[aria-current] { background: #dce8df; color: #202b29; }
-.watch-sites { display: flex; align-items: center; gap: 2px; margin: 14px 0 0 16px; padding-left: 12px;
-               align-self: flex-start; border-left: 1px solid #c8d1c9; font: 500 14px/20px system-ui, sans-serif;
-               letter-spacing: 0; white-space: nowrap; }
-.watch-sites > * { padding: 4px 8px; border-radius: 5px; color: #40564e; text-decoration: none; }
-.watch-sites a:hover { background: #dce8df; color: #1a584a; }
-.watch-sites [aria-current] { background: #e8eee8; color: #202b29; }
+.edition-date { color: var(--muted); font-size: 13px; }
 @media (max-width: 820px) {
     header > nav { flex-wrap: wrap; padding-bottom: .5rem; }
-    .watch-sites { order: 1; margin-left: auto; }
-    .site-tools { order: 2; flex-basis: 100%; margin: 0; justify-content: flex-end; }
-    .site-search { flex: 1; } .site-search input { width: 100%; }
+    .site-tools { order: 2; flex-basis: 100%; }
 }
 /* On phones: the name and the sister sites, then the date, search and arrows. */
 @media (max-width: 480px) {
     body { padding-inline: 12px; }
     header h1 { font-size: 14px; }
-    .watch-sites { border-left: 0; padding-left: 0; }
-    .watch-sites > * { padding: 4px 6px; }
     header > nav::after { content: ""; order: 2; flex-basis: 100%; height: 0; }
     .edition-date { order: 3; }
     .site-tools { order: 4; flex: 1 1 0; min-width: 0; }
-    .site-search input { min-width: 0; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font: 700 16px/1.2 system-ui, sans-serif; margin: 0; }
 h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
-h3 { font-size: 19.5px; font-weight: normal; margin: 0 0 .4rem; }
 h3[data-score] { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr);
                  justify-items: start; gap: .55rem; }
 h3[data-score]::before {
@@ -96,57 +65,41 @@ h3[data-score="5"] { --score-fill: 100%; color: #000000; }
 .paper-title { position: relative; display: inline-block; }
 .paper-score { position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-start: 0;
                visibility: hidden; width: max-content; padding: .2rem .45rem;
-               border: 1px solid #b3c2b9; border-radius: .3rem;
-               background: #f7f5ef; font: .9rem system-ui, sans-serif; }
+               border: 1px solid var(--line-strong); border-radius: .3rem;
+               background: var(--paper); font: .9rem system-ui, sans-serif; }
 .paper-title:hover .paper-score, .paper-title:focus-visible .paper-score { visibility: visible; }
-a { color: #1a584a; text-underline-offset: .17em; }
+a { color: var(--accent); text-underline-offset: .17em; }
 a:focus-visible, button:focus-visible, .paper-title:focus-visible {
     outline: 2px solid currentColor; outline-offset: 3px;
 }
 /* A paper is a card, as an entry of AIM: a click opens it, and the chevron says so. Title,
    then authors, categories, citations and links on one line, then the abstract. */
 article { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; position: relative;
-          margin-bottom: 7px; padding: 11px 50px 11px 42px; border: 1px solid #c8d1c9; border-radius: 6px;
-          background: #fffdf8; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; cursor: pointer; }
-article[hidden] { display: none; }
-article:hover, article:has([aria-expanded="true"]) { border-color: #b3c2b9; }
-article:has([aria-expanded="true"]) { box-shadow: 0 4px 16px #29554b18; }
+          margin-bottom: 7px; padding: 11px 50px 11px 42px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; cursor: pointer; }
 article h3 { flex-basis: 100%; margin: 0; }
-article p { margin: 0; color: #40564e; font-weight: 650; }
+article p { margin: 0; color: var(--muted); font-weight: 650; }
 .paper-links { display: contents; }
 .paper-links .meta { order: 1; }
 .paper-links a { order: 2; }
 .paper-links [role="status"] { order: 3; }
-article p.abstract { order: 4; flex-basis: 100%; margin: 9px 0 6px; padding-top: 13px; border-top: 1px solid #c8d1c9;
+article p.abstract { order: 4; flex-basis: 100%; margin: 9px 0 6px; padding-top: 13px; border-top: 1px solid var(--line);
                      color: inherit; font-size: 15px; font-weight: normal; cursor: auto; }
-.summary-toggle { position: absolute; right: 17px; top: 12px; display: grid; place-items: center;
-                  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none;
-                  color: #40564e; font-size: 0; cursor: pointer; }
-.summary-toggle::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0;
-                          transform: translateY(-2px) rotate(45deg); }
-.summary-toggle[aria-expanded="true"]::before { transform: translateY(2px) rotate(-135deg); }
-article:hover .summary-toggle { background: #e8eee8; color: #24594b; }
+.summary-toggle { padding: 0; border: 0; background: none; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
-.meta { color: #40564e; font-size: 13px; }
-footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
+.meta { color: var(--muted); font-size: 13px; }
+footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 footer p { margin: 0; }
-.intro { margin: 14px 0 4px; color: #40564e; font-size: 14.5px; line-height: 1.55; }
+.intro { margin: 14px 0 4px; }
 /* Why no new edition came today, on the latest page until the next edition. */
-.notice { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #b3c2b9; background: #f7f5ef;
-          color: #40564e; font-size: 13.5px; line-height: 1.5; }
+.notice { margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--line-strong); background: var(--paper);
+          color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 /* The line above the papers, as in AIM: their number, and buttons for the papers. */
 .section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
-.section-header h2 { margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: #40564e; }
-.controls { display: flex; gap: 8px; }
-.controls button { border: 1px solid #c8d1c9; background: #fffdf8; color: #40564e; border-radius: 5px;
-                   padding: 3px 9px; min-height: 26px; font-size: 12px; cursor: pointer; }
-.controls button:hover { border-color: #24594b; color: #24594b; }
-.controls button:disabled { opacity: .5; cursor: default; border-color: #c8d1c9; color: #40564e; }
+.section-header h2 { margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
 /* A checkbox per paper, in a column left of the score bar, for Download selected. */
 input.pick { position: absolute; left: 15px; top: 16px; width: 16px; height: 16px; margin: 0;
-             accent-color: #24594b; cursor: pointer; border-radius: 3px; }
-input.pick:hover { box-shadow: 0 0 0 5px #b3c2b9; transition: box-shadow .8s linear; }
-.download-status { flex: 1; color: #40564e; font-size: 12px; }
+             accent-color: var(--accent); cursor: pointer; border-radius: 3px; }
+.download-status { flex: 1; color: var(--muted); font-size: 12px; }
 """
 
 MATHJAX = """<script>
@@ -491,15 +444,6 @@ SEARCH_SCRIPT = """(() => {
     button().textContent = n ? 'Download ' + n + ' selected' : 'Download selected';
   };
   document.addEventListener('change', event => { if (event.target.matches('input.pick')) count(); });
-  // The mouse resting on a checkbox ticks or unticks it, once until it leaves; a ring grows meanwhile.
-  let resting = 0;
-  document.addEventListener('pointerover', event => {
-    clearTimeout(resting);
-    if (event.pointerType === 'mouse' && event.target.matches('input.pick'))
-      resting = setTimeout(() => event.target.click(), 800);
-  });
-  document.addEventListener('pointerdown', () => clearTimeout(resting));
-  document.documentElement.addEventListener('pointerleave', () => clearTimeout(resting));
   const table = Array.from({length: 256}, (_, n) => {
     for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
     return n >>> 0;

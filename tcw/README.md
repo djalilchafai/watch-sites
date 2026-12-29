@@ -61,7 +61,7 @@ requests of the page, without any request.
 | Key | Meaning |
 | --- | --- |
 | `output_dir` | Public directory for `index.html`. A relative path is resolved from the settings file's directory, for example `../htdocs/tcw`. When the sister watch sites [AIM](../aim/) or [AMW](../amw/) are published next to it (`../aim/index.html`, `../amw/index.html`), the public page links to them. |
-| `areas` | Optional map of arXiv codes to labels, for example `{"math.PR": "Probability"}`, linked to the filtered Tau Ceti roadmap board. |
+| `areas` | Optional map of arXiv codes to labels, for example `{"math.PR": "Probability"}`, linked to the filtered Tau Ceti roadmap board. Empty by default: no link. |
 | `roadmaps` | The roadmaps you follow, described below. |
 
 Each roadmap needs a `title` and either a `status` (`planned`, `in_progress`,

@@ -252,6 +252,11 @@ def capitalized(text):
     return text[:1].upper() + text[1:]
 
 
+# Shown by the script, for the cards of the section.
+CONTROLS = ('<div class="controls" hidden><button type="button" data-open="true">Expand all</button>'
+            '<button type="button" data-open="false">Collapse all</button></div>')
+
+
 def recent_section(recent, earlier=()):
     if not recent or not recent["categories"]:
         return ""
@@ -292,7 +297,7 @@ def recent_section(recent, earlier=()):
         note = f"{len(proposals)} roadmap{'' if len(proposals) == 1 else 's'} waiting in all areas; see also the {pulls}."
     return f"""<section id="recent" class="panel recent-section">
 <div class="panel-top"><h2>New and waiting roadmaps in my categories</h2>
-<div class="personal-totals"><span class="evidence">Merged in the last {RECENT_DAYS} days, or waiting in an open pull request</span></div></div>
+<div class="personal-totals"><span class="evidence">Merged in the last {RECENT_DAYS} days, or waiting in an open pull request</span>{CONTROLS}</div></div>
 {"".join(groups)}
 <p class="muted">Merged: dated by the commit adding the README. Waiting: open pull requests, category from their
 metadata, with what their label says they wait for and how many older ones wait for the same. {note}</p>
@@ -340,12 +345,9 @@ def personal_card(entry, changes, private, earlier=()):
         overdue = label not in ("Done", "Merged", "Closed", "Closed without merge") and date.fromisoformat(entry["due"]) < date.today()
         due = f' <span class="pill {"coral" if overdue else "neutral"}">{"Overdue" if overdue else "Due"} {dated(entry["due"])}</span>'
     on_board = is_on_board(entry)
-    if on_board:
-        title = link(upstream_url(entry["upstream"]), entry["title"])
-    elif submissions:
-        title = link(f'{ROADMAP_PULLS}/{submissions[0]["number"]}', entry["title"])
-    else:
-        title = escape(entry["title"])
+    # A click on the title opens the card, as in AIM and AMW; the link to the roadmap is beside it.
+    source = (f'<a class="rm-github" href="{escape(upstream_url(entry["upstream"]), quote=True)}" '
+              'title="Roadmap on GitHub" aria-label="Roadmap on GitHub">↗</a>') if on_board else ""
     # Without a status of its own, a roadmap has that of its pull requests, named beside them.
     status = f'<span class="pill {color}">{label}</span>' if entry["status"] else ""
     extras = ""
@@ -368,7 +370,7 @@ def personal_card(entry, changes, private, earlier=()):
     if seen and not (layers_day and layers_day[1] > seen[0]):
         change = seen[1]
     return f"""<article class="roadmap-row">
-<div class="rm-title"><h3>{title}</h3>{category_link(entry)}{links_note(entry)}{status}{due}</div>
+<div class="rm-title"><h3>{escape(entry["title"])}</h3>{source}{category_link(entry)}{links_note(entry)}{status}{due}</div>
 {formalization_note(entry)}
 <div class="rm-prs">{pulls}</div>
 {change}
@@ -397,7 +399,7 @@ def personal_section(entries, changes, private, areas, earlier=()):
     private_pill = '<span class="pill neutral">Private view</span>' if private else ""
     return f"""<section id="personal" class="personal-section panel">
 <div class="panel-top"><h2>{"Personal roadmaps" if private else "My roadmaps"}</h2>
-<div class="personal-totals">{private_pill}{totals}{evidence}{area_links(areas)}</div></div>
+<div class="personal-totals">{private_pill}{totals}{evidence}{area_links(areas)}{CONTROLS}</div></div>
 <div class="roadmap-list">{column_titles(entries, changes)}{rows or '<p>No roadmaps configured.</p>'}</div>
 <p class="formalization-legend">Formalization: share of the roadmap's layers that Tau Ceti reports
 <span class="key done"></span>done. <span class="key partial"></span>Partial layers are shown but not counted.
@@ -425,6 +427,16 @@ SEARCH_SCRIPT = """(() => {
   document.addEventListener('click', event => {
     const details = event.target.closest('article.roadmap-row')?.querySelector('.rm-details');
     if (details && !event.target.closest('a, .rm-details') && !String(getSelection())) details.open = !details.open;
+  });
+  // Expand all, Collapse all: the cards of their section.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('.controls button');
+    if (!button) return;
+    for (const card of button.closest('section').querySelectorAll('.rm-details, .recent-group'))
+      card.open = button.dataset.open === 'true';
+  });
+  document.addEventListener('DOMContentLoaded', () => {
+    for (const controls of document.querySelectorAll('.controls')) controls.hidden = false;
   });
 })();"""
 
@@ -461,9 +473,13 @@ def navigation(tools, sites):
     return f"<!-- navigation -->{tools}\n    {sites}<!-- /navigation -->"
 
 
+def style():
+    return watch_common.STYLE + Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+
+
 def restyle(page):
     """A saved page with the current style, site name and source link."""
-    css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+    css = style()
     page = re.sub(r"<style>.*?</style>", lambda _: f"<style>{css}</style>", page, count=1, flags=re.S)
     page = re.sub(r'<a href="[^"]*">Source code on GitHub</a>', lambda _: watch_common.source_link("tcw"), page, count=1)
     return re.sub(r'(<a class="brand" href="[^"]*">).*?(</a>)',
@@ -478,7 +494,7 @@ def refresh(page, day, tools, sites):
 
 def listing(days, tools, sites):
     """archives/index.html: every saved edition, latest first."""
-    css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+    css = style()
     items = "".join(f'<li><a href="{day}.html">{dated(day)}</a></li>' for day in days)
     return f"""<!doctype html>
 <html lang="en">
@@ -525,7 +541,7 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
                          f'assessed library {data["assessment_library_commit"][:7]}', quote=True)
     counts_feed = f'<a href="{PROJECT}/data/library-counts.json" title="{library_tip}">library counts</a>'
     roadmap_feed = f'<a href="{PROJECT}/static/roadmap-completion.json" title="{roadmap_tip}">roadmap completion</a>'
-    css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+    css = style()
     return f"""<!doctype html>
 <html lang="en">
 <head>

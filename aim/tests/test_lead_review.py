@@ -7,11 +7,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_twitter import aim
+import test_twitter  # noqa: F401  (loads aim.py, which finds the modules)
+import digests
+import engines
+import private_files
+import research_leads
+import source_list
+import watch_github
 
 
 class LeadReviewTests(unittest.TestCase):
-    now = datetime(2026, 12, 6, 7, tzinfo=aim.PARIS)
+    now = datetime(2026, 12, 6, 7, tzinfo=private_files.PARIS)
     primary = 'https://github.com/google-deepmind/formal-papers'
     digest = dict(status='no_news', summary='No items selected.', coverage=['Web searched.'], items=[])
 
@@ -34,13 +40,13 @@ class LeadReviewTests(unittest.TestCase):
                    'repo': {'name': 'google-deepmind/formal-papers'}, 'payload': {'action': 'published', 'release': {
                        'html_url': self.primary + '/releases/tag/v1', 'tag_name': 'v1',
                    }}}
-        page = io.BytesIO(aim.dumps([release, repo]).encode())
+        page = io.BytesIO(private_files.dumps([release, repo]).encode())
         page.headers = {}
         labs = {'Google DeepMind': ('https://deepmind.google/blog/', 'googledeepmind', 'google-deepmind')}
-        with patch.object(aim, 'read_sources', return_value=[]), \
-             patch.dict(aim.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
-             patch.object(aim, 'urlopen', side_effect=[page]) as fetch:
-            leads, gaps, _ = aim.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
+        with patch.object(source_list, 'read_sources', return_value=[]), \
+             patch.dict(source_list.PRIORITY_RESEARCH_CHANNELS, labs, clear=True), \
+             patch.object(watch_github, 'urlopen', side_effect=[page]) as fetch:
+            leads, gaps, _ = watch_github.collect_github(Path('/unused'), self.now - timedelta(days=1), self.now)
         self.assertEqual(sorted(lead['url'] for lead in leads),
                          sorted([self.primary, release['payload']['release']['html_url']]))
         self.assertEqual(gaps, [])
@@ -52,10 +58,10 @@ class LeadReviewTests(unittest.TestCase):
             work = Path(directory)
             events = work / 'events.jsonl'
             self.write_search_log(events)
-            leads = aim.web_research_leads(events, self.now)
+            leads = research_leads.web_research_leads(events, self.now)
             self.assertEqual(len(leads), 1)
             self.assertIn('Formal Papers', leads[0]['text'])
-            revised = aim.demo_digest()
+            revised = digests.demo_digest()
             revised['items'] = revised['items'][:1]
             revised['items'][0]['title'] = 'Google DeepMind releases Formal Papers'
             revised['items'][0]['sources'] = [{'label': 'Primary repository', 'url': self.primary}]
@@ -63,8 +69,8 @@ class LeadReviewTests(unittest.TestCase):
                 'id': 'lead-1', 'decision': 'included', 'reason': 'Verified repository.',
                 'primary_url': self.primary,
             }]}
-            with patch.object(aim, 'run_engine', return_value=response) as codex:
-                digest, pending, reviewed = aim.review_leads(
+            with patch.object(engines, 'run_engine', return_value=response) as codex:
+                digest, pending, reviewed = research_leads.review_leads(
                     work, {}, 'Find relevant research.', self.digest, leads, [], self.now, work / 'review')
             self.assertIn('primary repository', codex.call_args.args[2])
             self.assertEqual(digest, revised)
@@ -83,7 +89,7 @@ class LeadReviewTests(unittest.TestCase):
             events.write_text(json.dumps({'type': 'item.completed', 'item': {
                 'type': 'web_search', 'results': results,
             }}) + '\n')
-            leads = aim.web_research_leads(events, self.now)
+            leads = research_leads.web_research_leads(events, self.now)
         self.assertEqual([lead['url'] for lead in leads], [official])
 
     def test_chinese_language_announcements_from_added_research_channels(self):
@@ -97,25 +103,25 @@ class LeadReviewTests(unittest.TestCase):
             events.write_text(json.dumps({'type': 'item.completed', 'item': {
                 'type': 'web_search', 'results': results,
             }}, ensure_ascii=False) + '\n')
-            leads = aim.web_research_leads(events, self.now)
+            leads = research_leads.web_research_leads(events, self.now)
         self.assertEqual([lead['url'] for lead in leads], [result['url'] for result in results[:2]])
-        self.assertTrue(aim.official_research_channel('https://x.com/MistralAI/status/12345'))
+        self.assertTrue(research_leads.official_research_channel('https://x.com/MistralAI/status/12345'))
 
     def test_direct_lab_post_about_a_conjecture_is_a_priority_lead(self):
         url = 'https://x.com/anthropicai/status/12345'
         feeds = [{'posts': [{'url': url, 'text': 'A counterexample to a longstanding conjecture.'},
                             {'url': 'https://x.com/anthropicai/status/67890', 'text': 'A new billing page.'}]}]
-        self.assertEqual([lead['url'] for lead in aim.official_x_leads(feeds, self.now)], [url])
+        self.assertEqual([lead['url'] for lead in research_leads.official_x_leads(feeds, self.now)], [url])
 
     def test_missing_review_and_uncited_inclusion_remain_pending(self):
         lead = {'url': self.primary, 'text': 'New repository for Lean formalization.',
                 'observed_at': self.now.isoformat(), 'origin': 'github'}
         claim = {'id': 'lead-1', 'decision': 'included', 'primary_url': self.primary, 'reason': 'Verified.'}
         for reviews in ([], [claim]):
-            with self.subTest(reviews=reviews), patch.object(aim, 'run_engine', return_value={
+            with self.subTest(reviews=reviews), patch.object(engines, 'run_engine', return_value={
                     'digest': self.digest, 'reviews': reviews}):
                 work = Path('/unused')
-                digest, pending, decided = aim.review_leads(
+                digest, pending, decided = research_leads.review_leads(
                     work, {}, 'Find relevant research.', self.digest, [lead], [], self.now, work / 'review')
                 # The model's status is kept; pending leads are counted, their URLs stay private.
                 self.assertEqual(digest['status'], 'no_news')
@@ -126,7 +132,7 @@ class LeadReviewTests(unittest.TestCase):
 
     def test_github_gaps_are_reported_without_changing_the_status(self):
         work = Path('/unused')
-        digest, pending, decided = aim.review_leads(
+        digest, pending, decided = research_leads.review_leads(
             work, {}, 'Find relevant research.', self.digest, [], ['GitHub openai repos request returned HTTP 403.'],
             self.now, work / 'review')
         self.assertEqual(digest['status'], 'no_news')

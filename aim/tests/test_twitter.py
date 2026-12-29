@@ -12,6 +12,9 @@ from urllib.parse import parse_qs, urlsplit
 spec = importlib.util.spec_from_file_location('aim', Path(__file__).resolve().parents[1] / 'aim.py')
 aim = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(aim)
+# The modules of AIM, found once aim.py is loaded.
+import private_files
+import watch_twitter
 
 
 class Response:
@@ -35,7 +38,7 @@ class TwitterTests(unittest.TestCase):
         self.credentials = self.root / 'twitter.json'
         self.credentials.write_text('{"bearer_token":"FAKE_SECRET"}')
         self.credentials.chmod(0o600)
-        self.options = patch.dict(aim.TWITTER_OPTIONS, credentials=self.credentials,
+        self.options = patch.dict(private_files.TWITTER_OPTIONS, credentials=self.credentials,
                                   budget_cents=500, max_posts=30)
         self.options.start()
         self.addCleanup(self.options.stop)
@@ -52,9 +55,9 @@ class TwitterTests(unittest.TestCase):
             if isinstance(value, Exception):
                 raise value
             return Response(value)
-        with patch.object(aim, 'build_opener') as build:
+        with patch.object(watch_twitter, 'build_opener') as build:
             build.return_value.open.side_effect = open_request
-            return aim.collect_twitter(self.root, self.start, self.end)
+            return watch_twitter.collect_twitter(self.root, self.start, self.end)
 
     def user(self):
         return {'data': {'id': '123', 'username': 'alice'}}
@@ -65,7 +68,7 @@ class TwitterTests(unittest.TestCase):
                 'entities': {'urls': [{'expanded_url': 'https://example.org/paper'}]}}
 
     def state(self):
-        return aim.load(self.root / 'private/twitter-state.json')
+        return private_files.load(self.root / 'private/twitter-state.json')
 
     def test_dated_posts_and_cache_avoid_overlapping_paid_reads(self):
         result = self.fetch(iter([self.user(), {'data': [self.post()], 'meta': {}}]))
@@ -98,11 +101,11 @@ class TwitterTests(unittest.TestCase):
         self.assertEqual(self.fetch(iter([]))[0]['status'], 'ok')
 
     def test_budget_reserves_before_request_and_refuses_overrun(self):
-        aim.TWITTER_OPTIONS['budget_cents'] = 3  # Cannot fund lookup + minimum page.
+        private_files.TWITTER_OPTIONS['budget_cents'] = 3  # Cannot fund lookup + minimum page.
         result = self.fetch(iter([]))
         self.assertEqual(self.calls, [])
         self.assertIn('monthly budget', result[0]['limitations'])
-        aim.TWITTER_OPTIONS['budget_cents'] = 4
+        private_files.TWITTER_OPTIONS['budget_cents'] = 4
         result = self.fetch(iter([self.user(), TimeoutError('FAKE_SECRET')]))
         self.assertEqual(self.state()['reserved_milliusd'], 35)
         self.assertNotIn('FAKE_SECRET', json.dumps(result))
@@ -111,7 +114,7 @@ class TwitterTests(unittest.TestCase):
 
     def test_pagination_partial_and_rotation(self):
         (self.root / 'sources.json').write_text(json.dumps(['Alice — X : @alice', 'Bob — X : @bob']))
-        aim.TWITTER_OPTIONS['max_posts'] = 5
+        private_files.TWITTER_OPTIONS['max_posts'] = 5
         result = self.fetch(iter([self.user(), {'data': [self.post(str(i)) for i in range(5)],
                                                   'meta': {'next_token': 'next'}}]))
         self.assertEqual(result[0]['status'], 'partial')
@@ -124,7 +127,7 @@ class TwitterTests(unittest.TestCase):
 
     def test_first_page_of_every_account_before_later_pages(self):
         (self.root / 'sources.json').write_text(json.dumps(['Alice — X : @alice', 'Bob — X : @bob']))
-        aim.TWITTER_OPTIONS['max_posts'] = 15
+        private_files.TWITTER_OPTIONS['max_posts'] = 15
         result = self.fetch(iter([
             self.user(), {'data': [self.post(str(i)) for i in range(5)], 'meta': {'next_token': 'a2'}},
             {'data': {'id': '124', 'username': 'bob'}}, {'data': [self.post('20')], 'meta': {}},
@@ -163,7 +166,7 @@ class TwitterTests(unittest.TestCase):
         state = self.state()
         state.update(month='2000-01', reserved_milliusd=5000)
         state['accounts']['alice']['ranges'] = []
-        aim.atomic_write(self.root / 'private/twitter-state.json', aim.dumps(state))
+        private_files.atomic_write(self.root / 'private/twitter-state.json', private_files.dumps(state))
         self.fetch(iter([{'data': [], 'meta': {}}]))
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(self.state()['reserved_milliusd'], 0)
@@ -171,13 +174,13 @@ class TwitterTests(unittest.TestCase):
     def test_private_credentials_and_disabled_collection(self):
         self.credentials.chmod(0o644)
         with self.assertRaisesRegex(ValueError, '0600'):
-            aim.twitter_credentials(self.credentials)
+            watch_twitter.twitter_credentials(self.credentials)
         self.credentials.chmod(0o600)
         symlink = self.root / 'link.json'
         symlink.symlink_to(self.credentials)
         with self.assertRaises(ValueError):
-            aim.twitter_credentials(symlink)
-        aim.TWITTER_OPTIONS['credentials'] = None
+            watch_twitter.twitter_credentials(symlink)
+        private_files.TWITTER_OPTIONS['credentials'] = None
         result = self.fetch(iter([]))
         self.assertEqual(result[0]['status'], 'unavailable')
         self.assertFalse((self.root / 'private/twitter-state.json').exists())
@@ -203,7 +206,7 @@ class TwitterTests(unittest.TestCase):
             self.assertEqual(state.read_text(), content)
 
     def test_redirects_never_forward_token(self):
-        self.assertIsNone(aim.NoTwitterRedirect().redirect_request(
+        self.assertIsNone(watch_twitter.NoTwitterRedirect().redirect_request(
             None, None, 302, '', {}, 'https://example.org'))
 
 

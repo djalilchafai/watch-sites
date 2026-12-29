@@ -152,8 +152,8 @@ nothing is shown. ▲ lists every edition, ◀ and ▶ lead to the previous and 
 one, and the search box filters the papers of the page without any request; Enter
 searches every edition, by title and author, in the list of editions, and opening an
 edition from there keeps the search. Above the papers, a line gives their number, with
-buttons that expand or collapse every abstract, and a checkbox left of each title,
-ticked by a click or by the mouse resting on it, selects papers for **Download selected**: their PDFs, named as above, come in one
+buttons that expand or collapse every abstract, and a checkbox left of each title
+selects papers for **Download selected**: their PDFs, named as above, come in one
 ZIP file, `AMW-YYYY-MM-DD.zip`, saved in the usual download folder of the browser. Each run, even one that publishes nothing, rebuilds the
 header, style and footer of all saved pages, so that older editions follow.
 

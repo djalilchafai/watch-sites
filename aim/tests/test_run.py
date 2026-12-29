@@ -7,23 +7,34 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from test_twitter import aim
+import digests
+import edition_files
+import engines
+import history
+import html_pages
+import private_files
+import watch_bluesky
+import watch_github
+import watch_mastodon
+import watch_twitter
+import watch_websites
 
 SEARCH_EVENT = '{"type": "item.completed", "item": {"type": "web_search", "results": []}}\n'
 
 
 def digest():
-    result = aim.demo_digest()
+    result = digests.demo_digest()
     for number, item in enumerate(result['items']):
         item['sources'] = [{'label': 'Primary source', 'url': 'https://example.org/' + str(number)}]
     return result
 
 
 def fake_codex(answer, events=SEARCH_EVENT):
-    def run(root, config, prompt, logbase, output_schema=aim.SCHEMA):
+    def run(root, config, prompt, logbase, output_schema=digests.SCHEMA):
         Path(str(logbase) + '.events.jsonl').write_text(events)
         return copy.deepcopy(answer)
     return run
@@ -34,7 +45,7 @@ class Installation(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        for options in (aim.RUNTIME_OPTIONS, aim.TWITTER_OPTIONS):
+        for options in (private_files.RUNTIME_OPTIONS, private_files.TWITTER_OPTIONS):
             patcher = patch.dict(options)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -46,16 +57,16 @@ class Installation(unittest.TestCase):
 
     def run_main(self, *options, answer=None, events=SEARCH_EVENT):
         """A research run whose network collectors and Codex are stubs."""
-        with patch.object(aim, 'collect_bluesky', return_value=[]), \
-             patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'check_websites', return_value=(0, [], [])), \
-             patch.object(aim, 'collect_github', return_value=([], [], (0, []))), \
-             patch.object(aim, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
+        with patch.object(watch_bluesky, 'collect_bluesky', return_value=[]), \
+             patch.object(watch_mastodon, 'collect_mastodon', return_value=[]), \
+             patch.object(watch_websites, 'check_websites', return_value=(0, [], [])), \
+             patch.object(watch_github, 'collect_github', return_value=([], [], (0, []))), \
+             patch.object(engines, 'run_engine', side_effect=fake_codex(answer or digest(), events)) as codex:
             code = aim.main(self.common + list(options))
         return code, codex
 
     def save_edition(self, stamp, latest=True):
-        generated = datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=aim.timezone.utc)
+        generated = datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc)
         record = {'generated_at': generated.isoformat(),
                   'window_start': (generated - timedelta(days=1)).isoformat(),
                   'archive': stamp + '-0123abcd.html', 'digest': digest()}
@@ -75,24 +86,24 @@ class ValidationTests(unittest.TestCase):
         answer['items'][2]['published_date'] = '2027-01-01'
         answer['coverage'].append('')
         with self.assertLogs(level='WARNING') as logs:
-            cleaned = aim.clean_digest(answer, self.today)
-        aim.validate_digest(cleaned, self.today)
+            cleaned = digests.clean_digest(answer, self.today)
+        digests.validate_digest(cleaned, self.today)
         self.assertEqual([item['title'] for item in cleaned['items']], [answer['items'][1]['title']])
         self.assertEqual(len(cleaned['items'][0]['sources']), 1)
         self.assertEqual(cleaned['status'], 'ok')
         self.assertIn('omitted from this edition: 2 (invalid', cleaned['coverage'][-1])
         self.assertEqual(len(logs.output), 3)
         with self.assertRaises(ValueError):
-            aim.validate_digest(answer, self.today)
+            digests.validate_digest(answer, self.today)
 
     def test_an_edition_left_without_items_is_partial_and_a_valid_answer_is_unchanged(self):
         answer = digest()
-        self.assertEqual(aim.clean_digest(answer, self.today), answer)
+        self.assertEqual(digests.clean_digest(answer, self.today), answer)
         for item in answer['items']:
             item['sources'] = []
         with self.assertLogs(level='WARNING'):
-            cleaned = aim.clean_digest(answer, self.today)
-        aim.validate_digest(cleaned, self.today)
+            cleaned = digests.clean_digest(answer, self.today)
+        digests.validate_digest(cleaned, self.today)
         self.assertEqual((cleaned['status'], cleaned['items']), ('partial', []))
 
     def test_hostile_text_is_escaped_in_every_page(self):
@@ -104,14 +115,14 @@ class ValidationTests(unittest.TestCase):
             item['sources'] = [{'label': hostile, 'url': 'https://example.org/?a=1&b="x"'.replace('"', '%22')}]
         answer['summary'] = hostile
         answer['coverage'] = [hostile]
-        aim.validate_digest(answer, self.today)
-        now = datetime(2026, 12, 18, 8, tzinfo=aim.PARIS)
+        digests.validate_digest(answer, self.today)
+        now = datetime(2026, 12, 18, 8, tzinfo=private_files.PARIS)
         name = '20261218T070000Z-0123abcd.html'
         record = {'generated_at': now.isoformat(), 'window_start': now.isoformat(),
                   'archive': name, 'digest': answer}
-        for text in (aim.page(answer, now, now, [name], current_archive=name),
-                     aim.page(answer, now, now, [name], archive=True, current_archive=name),
-                     aim.browse_page({name: record}, [name])):
+        for text in (html_pages.page(answer, now, now, [name], current_archive=name),
+                     html_pages.page(answer, now, now, [name], archive=True, current_archive=name),
+                     html_pages.browse_page({name: record}, [name])):
             self.assertNotIn('<script>alert', text)
             self.assertNotIn('<img', text)
             self.assertNotIn('onerror=alert(2)>"', text)
@@ -140,18 +151,18 @@ class SandboxTests(unittest.TestCase):
         self.secret.write_text('{"bearer_token": "FAKE_SECRET"}')
         self.work = self.base / 'work'
         self.work.mkdir()
-        self.config = dict(aim.RUNTIME_OPTIONS, codex_bin=str(self.home / '.local/bin/codex'), extra_path=[])
+        self.config = dict(private_files.RUNTIME_OPTIONS, codex_bin=str(self.home / '.local/bin/codex'), extra_path=[])
         environment = {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'HTTPS_PROXY': 'http://proxy.example:3128',
                        'TWITTER_BEARER': 'FAKE_SECRET', 'HOME': str(self.home)}
         for patcher in (patch.dict(os.environ, environment, clear=True),
-                        patch.object(aim.Path, 'home', return_value=self.home)):
+                        patch.object(Path, 'home', return_value=self.home)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
     def test_command_shows_codex_only_its_program_state_and_work_directory(self):
-        with patch.object(aim.shutil, 'which', side_effect=lambda name, path=None: (
+        with patch.object(shutil, 'which', side_effect=lambda name, path=None: (
                 '/usr/bin/bwrap' if name == 'bwrap' else name)):
-            command, environment = aim.engine_sandbox(self.config, self.work)
+            command, environment = engines.engine_sandbox(self.config, self.work)
         self.assertEqual(command[:4], ['/usr/bin/bwrap', '--unshare-all', '--share-net', '--die-with-parent'])
         self.assertEqual(command[-2:], ['--', str(self.script)])
         binds = [(command[i], command[i + 1]) for i, word in enumerate(command)
@@ -166,15 +177,15 @@ class SandboxTests(unittest.TestCase):
                                        'LANG': 'C.UTF-8', 'HTTPS_PROXY': 'http://proxy.example:3128'})
 
     def test_missing_bwrap_or_codex_is_reported(self):
-        with patch.object(aim.shutil, 'which', return_value=None), self.assertRaisesRegex(RuntimeError, 'bwrap'):
-            aim.engine_sandbox(self.config, self.work)
-        with patch.object(aim.shutil, 'which', side_effect=lambda name, path=None: (
+        with patch.object(shutil, 'which', return_value=None), self.assertRaisesRegex(RuntimeError, 'bwrap'):
+            engines.engine_sandbox(self.config, self.work)
+        with patch.object(shutil, 'which', side_effect=lambda name, path=None: (
                 '/usr/bin/bwrap' if name == 'bwrap' else None)), self.assertRaisesRegex(RuntimeError, 'Codex'):
-            aim.engine_sandbox(self.config, self.work)
+            engines.engine_sandbox(self.config, self.work)
 
     @unittest.skipUnless(shutil.which('bwrap'), 'bubblewrap is not installed')
     def test_real_sandbox_hides_the_home_and_private_directories(self):
-        command, environment = aim.engine_sandbox(self.config, self.work)
+        command, environment = engines.engine_sandbox(self.config, self.work)
         result = subprocess.run(command + ['--version'], env=environment, capture_output=True, text=True)
         if result.returncode and 'fake-codex' not in result.stdout:
             self.skipTest('bubblewrap cannot create a sandbox here: ' + result.stderr.strip())
@@ -189,8 +200,8 @@ class SandboxTests(unittest.TestCase):
 
 class RunTests(Installation):
     def test_failed_free_check_stops_before_any_paid_call(self):
-        with patch.object(aim.shutil, 'which', return_value=None), \
-             patch.object(aim, 'collect_twitter') as twitter:
+        with patch.object(shutil, 'which', return_value=None), \
+             patch.object(watch_twitter, 'collect_twitter') as twitter:
             code, codex = self.run_main()
         self.assertEqual(code, 1)
         codex.assert_not_called()
@@ -201,8 +212,8 @@ class RunTests(Installation):
         record = self.save_edition('20261217T070000Z', latest=False)
         record['digest']['items'][0]['sources'] = []
         (self.root / 'private/edition-20261217T070000Z-0123abcd.json').write_text(json.dumps(record))
-        with patch.object(aim, 'engine_sandbox', return_value=(['true'], {})), \
-             patch.object(aim, 'collect_twitter') as twitter:
+        with patch.object(engines, 'engine_sandbox', return_value=(['true'], {})), \
+             patch.object(watch_twitter, 'collect_twitter') as twitter:
             code, codex = self.run_main()
         self.assertEqual(code, 1)
         codex.assert_not_called()
@@ -211,19 +222,19 @@ class RunTests(Installation):
     def test_locked_run_exits_with_an_error_code(self):
         with (self.root / 'private/run.lock').open('a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            with patch.object(aim, 'preflight') as preflight:
+            with patch.object(engines, 'preflight') as preflight:
                 code, codex = self.run_main()
         self.assertEqual(code, 2)
         preflight.assert_not_called()
         codex.assert_not_called()
 
     def test_edition_is_published_and_the_same_day_is_not_researched_again(self):
-        with patch.object(aim, 'preflight'):
+        with patch.object(engines, 'preflight'):
             code, codex = self.run_main()
             self.assertEqual((code, codex.call_count), (0, 1))
             page = (self.public / 'index.html').read_text()
             self.assertIn('Example: a new proof', page)
-            record = aim.load(self.root / 'private/latest.json')
+            record = private_files.load(self.root / 'private/latest.json')
             self.assertEqual(sorted(record), ['archive', 'code', 'collection', 'digest', 'generated_at', 'lead_reviews',
                                               'pending_leads', 'window_start'])
             self.assertFalse((self.root / 'private/last_attempt.json').exists())
@@ -236,8 +247,8 @@ class RunTests(Installation):
         credentials.write_text('{"bearer_token": "FAKE_SECRET"}')
         credentials.chmod(0o600)
         (self.root / 'private/twitter-state.json').write_text('not JSON')
-        with patch.object(aim, 'engine_sandbox', return_value=(['true'], {})), \
-             patch.object(aim, 'build_opener') as network:
+        with patch.object(engines, 'engine_sandbox', return_value=(['true'], {})), \
+             patch.object(watch_twitter, 'build_opener') as network:
             code, codex = self.run_main('--twitter-credentials', 'twitter.json')
         self.assertEqual(code, 1)
         network.assert_not_called()
@@ -249,10 +260,10 @@ class RunTests(Installation):
     def test_missing_search_events_and_one_bad_item_do_not_cost_the_edition(self):
         answer = digest()
         answer['items'][0]['limits'] = ' '
-        with patch.object(aim, 'preflight'):
+        with patch.object(engines, 'preflight'):
             code, codex = self.run_main(answer=answer, events='{"type": "turn.completed"}\n')
         self.assertEqual(code, 0)
-        saved = aim.load(self.root / 'private/latest.json')['digest']
+        saved = private_files.load(self.root / 'private/latest.json')['digest']
         self.assertEqual((saved['status'], len(saved['items'])), ('ok', 2))
         self.assertIn('omitted from this edition: 1 (invalid', ' '.join(saved['coverage']))
         self.assertIn('shows no web search', ' '.join(saved['coverage']))
@@ -277,12 +288,12 @@ class RunTests(Installation):
                          '0o644')
 
     def test_formulas_get_mathjax_but_dollar_amounts_stay_text(self):
-        self.assertEqual(aim.tex('about $240 per question, $6,300 to $9,600, $10M'),
+        self.assertEqual(html_pages.tex('about $240 per question, $6,300 to $9,600, $10M'),
                          'about $240 per question, $6,300 to $9,600, $10M')
-        self.assertEqual(aim.tex('integers $n$ with $0<s<2$ and $n^{1-\\varepsilon}$'),
+        self.assertEqual(html_pages.tex('integers $n$ with $0<s<2$ and $n^{1-\\varepsilon}$'),
                          r'integers \(n\) with \(0&lt;s&lt;2\) and \(n^{1-\varepsilon}\)')
-        self.assertIn('mathjax', aim.with_mathjax('<head></head>' + aim.tex('$n$')))
-        self.assertNotIn('mathjax', aim.with_mathjax('<head></head>' + aim.tex('$240 per')))
+        self.assertIn('mathjax', html_pages.with_mathjax('<head></head>' + html_pages.tex('$n$')))
+        self.assertNotIn('mathjax', html_pages.with_mathjax('<head></head>' + html_pages.tex('$240 per')))
 
     def test_sister_sites_are_linked_only_when_found_next_to_the_output(self):
         self.save_edition('20261215T070000Z')
@@ -299,18 +310,18 @@ class RunTests(Installation):
             self.assertNotIn('tcw/', text)
 
     def test_history_keeps_only_the_items_of_the_day(self):
-        now = datetime.now(aim.PARIS)
-        first = aim.previous_month(now.date())
+        now = datetime.now(private_files.PARIS)
+        first = edition_files.previous_month(now.date())
         answer = digest()
         answer['items'][0]['published_date'] = first.isoformat()
         answer['items'][1]['published_date'] = (first - timedelta(days=1)).isoformat()
-        with patch.object(aim, 'collect_bluesky', return_value=[]), \
-             patch.object(aim, 'collect_mastodon', return_value=[]), \
-             patch.object(aim, 'check_websites', return_value=(0, [], [])), \
-             patch.object(aim, 'run_engine', side_effect=fake_codex(answer)), self.assertLogs(level='INFO'):
-            complete = aim.bootstrap_month(self.root, max_days=1, now=now)
+        with patch.object(watch_bluesky, 'collect_bluesky', return_value=[]), \
+             patch.object(watch_mastodon, 'collect_mastodon', return_value=[]), \
+             patch.object(watch_websites, 'check_websites', return_value=(0, [], [])), \
+             patch.object(engines, 'run_engine', side_effect=fake_codex(answer)), self.assertLogs(level='INFO'):
+            complete = history.bootstrap_month(self.root, max_days=1, now=now)
         self.assertFalse(complete)
-        saved = aim.load(self.root / 'private' / ('edition-' + first.strftime('%Y%m%d') + '-retrospective.json'))
+        saved = private_files.load(self.root / 'private' / ('edition-' + first.strftime('%Y%m%d') + '-retrospective.json'))
         self.assertEqual([item['title'] for item in saved['digest']['items']], [answer['items'][0]['title']])
         self.assertIn('omitted from this edition: 2 (not dated on this day)', saved['digest']['coverage'][-1])
         self.assertTrue((self.public / 'archives' / saved['archive']).is_file())
