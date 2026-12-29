@@ -144,7 +144,8 @@ footer p { margin: 0; }
 .controls button:disabled { opacity: .5; cursor: default; border-color: #c8d1c9; color: #40564e; }
 /* A checkbox per paper, in a column left of the score bar, for Download selected. */
 input.pick { position: absolute; left: 15px; top: 16px; width: 16px; height: 16px; margin: 0;
-             accent-color: #24594b; cursor: pointer; }
+             accent-color: #24594b; cursor: pointer; border-radius: 3px; }
+input.pick:hover { box-shadow: 0 0 0 5px #b3c2b9; transition: box-shadow .8s linear; }
 .download-status { flex: 1; color: #40564e; font-size: 12px; }
 """
 
@@ -490,6 +491,15 @@ SEARCH_SCRIPT = """(() => {
     button().textContent = n ? 'Download ' + n + ' selected' : 'Download selected';
   };
   document.addEventListener('change', event => { if (event.target.matches('input.pick')) count(); });
+  // The mouse resting on a checkbox ticks or unticks it, once until it leaves; a ring grows meanwhile.
+  let resting = 0;
+  document.addEventListener('pointerover', event => {
+    clearTimeout(resting);
+    if (event.pointerType === 'mouse' && event.target.matches('input.pick'))
+      resting = setTimeout(() => event.target.click(), 800);
+  });
+  document.addEventListener('pointerdown', () => clearTimeout(resting));
+  document.documentElement.addEventListener('pointerleave', () => clearTimeout(resting));
   const table = Array.from({length: 256}, (_, n) => {
     for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
     return n >>> 0;

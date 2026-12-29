@@ -77,7 +77,7 @@ LOGO_STYLE = """<style>
 </style>"""
 
 
-# AIM and AMW: the mouse resting on a closed entry shows its abstract in a sheet laid over the
+# The three sites: the mouse resting on a closed entry shows its abstract in a sheet laid over the
 # page, under the entry, so that nothing moves; a click still opens the entry itself. The mouse
 # goes through the sheet, and a touch screen, which has no hovering, never shows it.
 PREVIEW_SCRIPT = """(() => {
@@ -88,21 +88,46 @@ PREVIEW_SCRIPT = """(() => {
     'box-shadow:0 8px 24px #29554b33;font-size:15px;line-height:1.7;overflow-wrap:anywhere';
   let current = null, timer = 0;
   const hide = () => { clearTimeout(timer); sheet.remove(); };
+  // A roadmap of TCW: a line per sentence. A period after a capital (an initial) or an abbreviation ends none.
+  const sentence = /(?<=[^A-Z\\s.][.!?]\\)?)(?<!\\b(?:cf|vs|resp|al|Thm|Prop|Eq|Sec|Fig)\\.)\\s+(?=\\p{Lu}|$)/u;
+  const lines = node => {
+    if (node.nodeType !== Node.TEXT_NODE) return [node];
+    const parts = node.data.split(sentence);
+    if (!parts.at(-1) && node.nextSibling?.nodeName !== 'CODE') parts.splice(-2, 2, parts.at(-2) + ' ');
+    return parts.flatMap((part, n) => n ? [document.createElement('br'), part] : [part]);
+  };
+  // A category of TCW: the latest of each of its lists.
+  const latest = group => [...group.querySelectorAll(':scope > h3, :scope > ul')].map(part => {
+    const copy = part.cloneNode(true), rest = [...copy.children].slice(4);
+    if (part.nodeName === 'UL' && rest.length > 1) {
+      rest.forEach(item => item.remove());
+      copy.insertAdjacentHTML('beforeend', `<li><span></span><span class="muted">… and ${rest.length} more</span></li>`);
+    }
+    return copy;
+  });
+  const content = entry => {
+    if (entry.matches('.recent-group')) return latest(entry);
+    const abstract = entry.querySelector('.abstract, .story-abstract, .rm-details > p');
+    if (!abstract) return [];
+    const nodes = [...abstract.cloneNode(true).childNodes];
+    return entry.matches('.roadmap-row') ? nodes.flatMap(lines) : nodes;
+  };
   const show = entry => {
-    const abstract = entry.querySelector('.abstract, .story-abstract');
-    if (!abstract || entry.open || entry.querySelector('[aria-expanded="true"]')) return;
-    sheet.replaceChildren(...abstract.cloneNode(true).childNodes);
+    const nodes = content(entry);
+    if (!nodes.length || entry.open || entry.querySelector('[aria-expanded="true"], .rm-details[open]')) return;
+    sheet.className = entry.matches('.recent-group') ? 'recent-group' : '';  // for the style of its lists
+    sheet.replaceChildren(...nodes);
     const box = entry.getBoundingClientRect(), below = innerHeight - box.bottom, above = box.top;
     sheet.style.left = box.left + 'px';
     sheet.style.width = box.width + 'px';
-    sheet.style.paddingLeft = entry.querySelector('h3, .notice-title').getBoundingClientRect().left - box.left + 'px';
+    sheet.style.paddingLeft = entry.querySelector('h3, .notice-title, .recent-group > summary').getBoundingClientRect().left - box.left + 'px';
     sheet.style.maxHeight = Math.max(below, above) - 8 + 'px';
     document.body.append(sheet);
     const under = sheet.offsetHeight + 8 <= below || below >= above;
     sheet.style.top = (under ? box.bottom + 2 : box.top - 2 - sheet.offsetHeight) + 'px';
   };
   document.addEventListener('pointerover', event => {
-    const entry = event.pointerType === 'mouse' ? event.target.closest('main > article, details.notice') : null;
+    const entry = event.pointerType === 'mouse' && !event.target.closest('input') ? event.target.closest('main > article, details.notice, article.roadmap-row, details.recent-group') : null;
     if (entry === current) return;
     current = entry;
     hide();

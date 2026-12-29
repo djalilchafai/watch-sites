@@ -420,6 +420,12 @@ SEARCH_SCRIPT = """(() => {
     for (const group of document.querySelectorAll('main details.recent-group'))
       if (terms.length) group.open = Boolean(group.querySelector('.recent-list > li:not([hidden])'));
   });
+  // A click anywhere on a roadmap opens or closes it, except on a link, in the details
+  // themselves, or at the end of a selection of text.
+  document.addEventListener('click', event => {
+    const details = event.target.closest('article.roadmap-row')?.querySelector('.rm-details');
+    if (details && !event.target.closest('a, .rm-details') && !String(getSelection())) details.open = !details.open;
+  });
 })();"""
 
 
@@ -444,7 +450,7 @@ def site_tools(up, previous=None, following=None, prefix=""):
              + "</span>") if links else ""
     return ('<div class="site-tools"><div class="site-search" hidden><input type="search" '
             'aria-label="Find in this page" placeholder="Roadmap, area or pull request…"></div>'
-            f'{pager}</div><script>{SEARCH_SCRIPT}</script>')
+            f'{pager}</div><script>{SEARCH_SCRIPT}\n{watch_common.PREVIEW_SCRIPT}</script>')
 
 
 NAVIGATION = re.compile(r"<!-- navigation -->.*?<!-- /navigation -->", re.S)
@@ -541,9 +547,8 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
 <main id="top" class="shell">
   <section class="hero">
     <h1 class="sr-only">Tau Ceti Watch</h1>
-    <p class="eyebrow"><span></span> Lean 4 · Mathlib</p>
-    <p class="intro">Follow the <a href="{GH}/TauCeti">formal mathematics library</a> and its
-      human-curated <a href="{PROJECT}/structure.html">roadmaps</a>.</p>
+    <p class="intro">Automatic updates on the <a href="{PROJECT}/structure.html">roadmaps</a> of
+      <a href="{GH}/TauCeti">Tau Ceti</a>, a library of formal mathematics in Lean 4 built on Mathlib.</p>
   </section>
 {personal_section(entries, changes, private, areas, earlier)}
 {recent_section(recent, earlier)}
