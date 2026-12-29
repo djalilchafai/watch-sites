@@ -64,11 +64,6 @@ html { scrollbar-gutter: stable; }
 }
 .eyebrow span { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; }
 .intro { margin: 0; font-size: .9rem; color: #d4dfef; }
-.news { align-items: baseline; }
-.news .eyebrow { align-items: baseline; }
-.news .intro { flex: 1 1 24rem; font-size: .84rem; }
-.news .intro > span { display: block; }
-.news strong { color: var(--text); font-weight: 650; }
 .panel { border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
 .cyan { --accent: var(--cyan); }
 .purple { --accent: var(--purple); }
@@ -93,7 +88,7 @@ a.pill { text-decoration: none; }
 a.pill:hover { border-color: var(--accent); color: var(--accent); }
 .roadmap-list { margin-top: .5rem; }
 .roadmap-row, .roadmap-head {
-  display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1.1fr) minmax(0, 1.1fr) 8.5rem;
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.06fr) minmax(0, 1.09fr) 11rem;
   align-items: center; gap: .25rem 1rem; padding: .45rem 0; border-top: 1px solid var(--line); font-size: .84rem;
 }
 .roadmap-head { padding: .2rem 0; color: var(--muted); font-size: .74rem; }

@@ -1,14 +1,9 @@
-"""What changed since the previous edition: a line at the top of the page.
+"""What changed from one edition to the next.
 
-Both editions are read the same way, in their HTML, so that nothing else need be saved."""
+The saved editions are read in their HTML, so that nothing else need be saved."""
 
-from datetime import date, timedelta
-from html import escape, unescape
+from html import unescape
 import re
-
-from watch_common import english_date
-
-NAMED = 3  # new roadmaps named in the line; the others are counted
 
 
 def text(html):
@@ -55,44 +50,34 @@ def roadmap_changes(old, new):
                   if value == state and old["layers"].get(name, state) not in (state, "done")]
         if layers and old["layers"]:
             changes.append(f"{count(len(layers), 'layer')} {words}")
+    if new["report"] > old["report"] and not changes:  # the layers come from the report
+        changes.append("new report")
     more = new["library"] - old["library"]
     if more > 0 and new["layers"] and old["layers"]:
-        changes.append(count(more, "new library PR"))
-    if new["report"] > old["report"]:
-        changes.append("new report")
+        changes.append("+" + count(more, "library PR"))
     changes += [f"#{number} {state.lower()}" for number, state in new["pulls"].items()
                 if old["pulls"] and state != old["pulls"].get(number)]
     return changes
 
 
-def news_line(page, previous, day, previous_day):
-    """The changes from the previous edition to this page; empty when nothing can be compared."""
-    old, old_lists = facts(previous)
-    new, new_lists = facts(page)
-    items = []
-    followed = [title for title in new if title in old]
-    for title in followed:
-        changes = roadmap_changes(old[title], new[title])
-        if changes:
-            items.append(f'<span><strong>{escape(title)}</strong> {escape(", ".join(changes))}</span>')
-    for key, noun in (("merged", "roadmap merged"), ("waiting", "roadmap proposed")):
-        if not (old_lists and new_lists) or old_lists[key] is None or new_lists[key] is None:
-            continue
-        added = [(url, title) for url, title in new_lists[key].items() if url not in old_lists[key]]
-        if added:
-            named = ", ".join(f'<a href="{url}">{escape(title)}</a>' for url, title in added[:NAMED])
-            more = f" and {len(added) - NAMED} more" if len(added) > NAMED else ""
-            noun = noun if len(added) == 1 else noun.replace("roadmap", "roadmaps")
-            items.append(f"<span><strong>{len(added)} {noun}</strong> {named}{more}</span>")
-    if not followed and not (old_lists and new_lists):
-        return ""
-    yesterday = (date.fromisoformat(day) - timedelta(days=1)).isoformat()
-    since = "yesterday" if previous_day == yesterday else english_date(previous_day)
-    return (f'<section class="hero news"><h2 class="eyebrow"><span></span> Since {since}</h2>\n'
-            f'<p class="intro">{"".join(items) or "No change in my roadmaps and categories."}</p></section>\n')
+def latest_change(title, row, today, earlier):
+    """The last day when a followed roadmap changed, and its changes; None if there is none.
+
+    row is its HTML today; earlier holds the (day, facts) of the previous editions, latest first."""
+    new, day = roadmap_facts(row), today
+    for older, (roadmaps, _) in earlier:
+        old = roadmaps.get(title)
+        if old:
+            changes = roadmap_changes(old, new)
+            if changes:
+                return day, changes
+            new, day = old, older
+    return None
 
 
-def with_news(page, previous, day, previous_day):
-    """The page with the line of its news above the followed roadmaps."""
-    line = news_line(page, previous, day, previous_day)
-    return page.replace('<section id="personal"', line + '<section id="personal"', 1)
+def new_count(kind, urls, earlier):
+    """How many of these merged or waiting roadmaps are not in the previous edition."""
+    lists = earlier[0][1][1] if earlier else None
+    if not lists or lists[kind] is None:
+        return 0
+    return sum(url not in lists[kind] for url in urls)

@@ -4,6 +4,7 @@
 import argparse
 from collections import Counter
 from datetime import date, timedelta
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 
 from dashboard import PROJECT, RECENT_DAYS, listing, refresh as refresh_archive, render, site_tools, watch_sites
-from news import with_news
+import news
 import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW, on the path set by dashboard)
 
 ROOT = Path(__file__).resolve().parent
@@ -627,12 +628,10 @@ def site_job(config, settings, offline):
                   | {today}, reverse=True)
     previous = days[1] if len(days) > 1 else None
     top, deep = watch_sites(site, "../"), watch_sites(site, "../../")
-    earlier = (archives / f"{previous}.html").read_text(encoding="utf-8") if previous and not offline else ""
-
-    def page(*args, **kwargs):
-        text = render(snapshot, entries, changes, not offline, *args, **kwargs)
-        return with_news(text, earlier, today, previous) if earlier else text
-
+    # The changes of the roadmaps are read in the editions of the last two weeks.
+    earlier = [] if offline else [(day, news.facts((archives / f"{day}.html").read_text(encoding="utf-8")))
+                                  for day in days[1:RECENT_DAYS + 1]]
+    page = partial(render, snapshot, entries, changes, not offline, earlier=earlier)
     pages = [(personal, page(True, areas, recent, tools=site_tools(False))),
              (public, page(False, areas, recent, top, site_tools("archives/", previous, prefix="archives/"))),
              (archives / f"{today}.html", page(False, areas, recent, deep, site_tools("./", previous), home="../")),

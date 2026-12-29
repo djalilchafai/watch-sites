@@ -3,13 +3,12 @@
 TCW builds a static dashboard for [Tau Ceti](https://github.com/TauCetiProject/TauCeti),
 a Lean 4 mathematics library downstream of Mathlib. It puts the roadmaps you
 follow first, with their formalization percentage, main arXiv category, whether
-they are core and how many other roadmaps need them, PRs, latest layer change and, on demand, Tau Ceti's status summary, layers, next steps
+they are core and how many other roadmaps need them, PRs, latest change (layers, report, library or
+own pull requests, seen from one edition to the next) and, on demand, Tau Ceti's status summary, layers, next steps
 and library activity. Each open pull request of yours shows what it waits for: its
 status label (review, author, human approval, dependencies, scope check,
 maintainer hold), corrected by the latest AI review verdict for each roadmap it
-changes, and how many older pull requests wait for the same thing. Above them, "Since
-yesterday" says what changed since the previous edition: layers started or done, new
-library pull requests and reports, roadmaps merged or proposed in your categories. A section then
+changes, and how many older pull requests wait for the same thing. A section then
 lists, in each of your categories, the roadmaps merged in the last 14 days and
 the roadmaps waiting in open pull requests, whatever their age.
 

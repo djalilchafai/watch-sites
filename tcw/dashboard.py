@@ -9,6 +9,7 @@ import sys
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import news
 import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 
 FAVICON, FAVICON_LINK = watch_common.icon("tcw")
@@ -54,12 +55,21 @@ def upstream_url(path):
     return f"{GH}/TauCetiRoadmap/blob/main/{quote(path)}/README.md"
 
 
+def last_change(title, row, earlier):
+    """The day and the words of the last change seen between two editions, as (day, HTML), or None."""
+    found = news.latest_change(title, row, date.today().isoformat(), earlier)
+    if not found:
+        return None
+    day, words = found
+    return day, f'<span class="rm-change">{escape(", ".join(words))} · {dated(day)}</span>'
+
+
 def layer_change(path, changes):
     if not path or changes is None:
         return ""
     slug = path.split("/", 1)[1]
     if slug not in changes:
-        return '<span class="rm-change none" title="No layer change yet" aria-label="No layer change yet">–</span>'
+        return '<span class="rm-change none" title="No change yet" aria-label="No change yet">–</span>'
     day, units = changes[slug]
     return (f'<span class="rm-change" title="Latest net change in reported done layers">'
             f'{units:+,} layer{"s" if abs(units) != 1 else ""} · {dated(day)}</span>')
@@ -137,8 +147,12 @@ def details_panel(entry):
     return f'<details class="rm-details"><summary>{summary}</summary>{"".join(parts)}</details>'
 
 
+def recent_url(item):
+    return upstream_url(item["id"])
+
+
 def recent_row(item):
-    url = f"{GH}/TauCetiRoadmap/blob/main/{quote(item['id'])}/README.md"
+    url = recent_url(item)
     title = capitalized(item["title"])
     if item["unassessed"] == item["layers"]:
         state = f'{item["layers"]} layers · not yet assessed'
@@ -238,7 +252,7 @@ def capitalized(text):
     return text[:1].upper() + text[1:]
 
 
-def recent_section(recent):
+def recent_section(recent, earlier=()):
     if not recent or not recent["categories"]:
         return ""
     proposals = recent.get("proposals")
@@ -251,7 +265,11 @@ def recent_section(recent):
         if not merged and not proposed:
             groups.append(f'<p class="recent-group">{board} <span class="muted">nothing new or waiting</span></p>')
             continue
-        counts = [f"{len(merged)} merged"] + ([f"{len(proposed)} waiting"] if proposals is not None else [])
+        fresh = news.new_count("merged", map(recent_url, merged), earlier)
+        counts = [f"{len(merged)} merged" + (f" ({fresh} new)" if fresh else "")]
+        if proposals is not None:
+            fresh = news.new_count("waiting", [item["url"] for item in proposed], earlier)
+            counts.append(f"{len(proposed)} waiting" + (f" ({fresh} new)" if fresh else ""))
         newest = sorted(proposed + merged, key=lambda item: item["date"], reverse=True)[:RECENT_PREVIEW]
         latest = ", ".join(escape(capitalized(item["title"])) for item in newest)
         more = "…" if len(merged) + len(proposed) > RECENT_PREVIEW else ""
@@ -307,14 +325,14 @@ def column_titles(entries, changes):
     """Titles of the columns of the list; a column empty in every row has none."""
     titles = ["Formalization" if any("formalization" in entry for entry in entries) else "",
               "Pull requests" if any(entry["submissions"] for entry in entries) else "",
-              "Latest layer change" if changes is not None and any(map(is_on_board, entries)) else ""]
+              "Latest change" if changes is not None and any(map(is_on_board, entries)) else ""]
     if not any(titles):
         return ""
     return ('<div class="roadmap-head" aria-hidden="true">'
             + "".join(f"<span>{title}</span>" for title in ["Roadmap", *titles]) + "</div>")
 
 
-def personal_card(entry, changes, private):
+def personal_card(entry, changes, private, earlier=()):
     submissions = entry["submissions"]
     label, color = STATUS[entry["status"]] if entry["status"] else PR_STATUS[submissions[0]["state"]]
     due = ""
@@ -342,19 +360,26 @@ def personal_card(entry, changes, private):
         if entry["notes"]:
             extras += f'<p class="notes">{escape(entry["notes"])}</p>'
     extras = f'<div class="rm-extras">{extras}</div>' if extras else ""
+    pulls, details = pull_request_groups(submissions), details_panel(entry)
+    # The latest of the changes: in the reported layers, or seen between two editions.
+    change = layer_change(entry["upstream"] if on_board else "", changes)
+    seen = last_change(entry["title"], pulls + details, earlier)
+    layers_day = re.search(r'datetime="([^"]+)"', change)
+    if seen and not (layers_day and layers_day[1] > seen[0]):
+        change = seen[1]
     return f"""<article class="roadmap-row">
 <div class="rm-title"><h3>{title}</h3>{category_link(entry)}{links_note(entry)}{status}{due}</div>
 {formalization_note(entry)}
-<div class="rm-prs">{pull_request_groups(submissions)}</div>
-{layer_change(entry["upstream"] if on_board else "", changes)}
-{waiting_panel(entry)}{details_panel(entry)}{extras}</article>"""
+<div class="rm-prs">{pulls}</div>
+{change}
+{waiting_panel(entry)}{details}{extras}</article>"""
 
 
 def area_links(areas):
     return "".join(link(f"{PROJECT}/structure.html?area={quote(code)}", f"{label} roadmaps ↗") for code, label in areas)
 
 
-def personal_section(entries, changes, private, areas):
+def personal_section(entries, changes, private, areas, earlier=()):
     counts = Counter(entry["status"] for entry in entries if entry["status"])
     pr_counts = Counter(pr["state"] for entry in entries for pr in entry["submissions"])
     totals = " ".join(
@@ -363,7 +388,7 @@ def personal_section(entries, changes, private, areas):
         + [f'<span class="pill {color}">{pr_counts[key]} {label.lower()} PR{"s" if pr_counts[key] != 1 else ""}</span>'
            for key, (label, color) in PR_STATUS.items() if pr_counts[key]]
     )
-    rows = "".join(personal_card(entry, changes, private) for entry in entries)
+    rows = "".join(personal_card(entry, changes, private, earlier) for entry in entries)
     evidence = ""
     if pr_counts:
         live_prs = all(entry.get("prs_live") for entry in entries if entry["submissions"])
@@ -480,8 +505,11 @@ def listing(days, tools, sites):
 """
 
 
-def render(data, entries, changes, live, private, areas, recent, sites="", tools="", home="#top"):
-    """Show the roadmaps in entries first; a public page omits milestones, next actions and notes."""
+def render(data, entries, changes, live, private, areas, recent, sites="", tools="", home="#top",
+           earlier=()):
+    """Show the roadmaps in entries first; a public page omits milestones, next actions and notes.
+
+    earlier holds the (day, facts) of the previous editions, latest first, to tell what changed."""
     origin = "Tau Ceti's published feeds" if live else "a bundled snapshot of Tau Ceti's feeds"
     stamp = date.today().isoformat()
     updated_tip = escape(f'Page built {watch_common.english_date(date.today())} from {origin}: library {data["library_date"]}, '
@@ -517,8 +545,8 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
     <p class="intro">Follow the <a href="{GH}/TauCeti">formal mathematics library</a> and its
       human-curated <a href="{PROJECT}/structure.html">roadmaps</a>.</p>
   </section>
-{personal_section(entries, changes, private, areas)}
-{recent_section(recent)}
+{personal_section(entries, changes, private, areas, earlier)}
+{recent_section(recent, earlier)}
 </main>
 <footer class="shell site-footer">
   Data from Tau Ceti: {counts_feed} · {roadmap_feed} · Independent dashboard<br>

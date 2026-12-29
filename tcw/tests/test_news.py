@@ -1,10 +1,13 @@
+from datetime import date
+import re
 import unittest
 
 import dashboard
 import news
+from watch_common import english_date
 
 
-def page(layers=("partial", "untouched"), library=1200, report="2026-12-20", state="open", merged=(), waiting=()):
+def page(layers=("partial", "untouched"), library=1200, report="2026-12-20", state="open", merged=(), waiting=(), earlier=()):
     """The two sections read by news.py, as the dashboard writes them."""
     entry = {"title": "Mine & yours", "upstream": "TauCetiRoadmap/Topic", "status": None, "due": None,
              "submissions": [{"number": 4, "title": "Four", "state": state}],
@@ -17,35 +20,38 @@ def page(layers=("partial", "untouched"), library=1200, report="2026-12-20", sta
               "proposals": None if waiting is None else
               [{"number": n, "url": f"{dashboard.ROADMAP_PULLS}/{n}", "title": f"Plan <{n}>", "topics": ["math.PR"],
                 "date": "2026-12-28"} for n in waiting]}
-    return dashboard.personal_section([entry], {}, False, []) + dashboard.recent_section(recent)
+    return dashboard.personal_section([entry], {}, False, [], earlier) + dashboard.recent_section(recent, earlier)
 
 
 class NewsTests(unittest.TestCase):
-    def news(self, old, new, previous="2026-12-28"):
-        line = news.news_line(page(**new), page(**old), "2026-12-29", previous)
-        return news.text(line)
+    TODAY = english_date(date.today())
 
-    def test_followed_roadmaps(self):
+    def change(self, new, *old):
+        """The last change of the roadmap, shown in its row, given its previous editions, latest first."""
+        earlier = [(f"2026-01-0{9 - n}", news.facts(page(**edition))) for n, edition in enumerate(old)]
+        row = re.search(r'<span class="rm-change.*?</span>', page(earlier=earlier, **new))
+        return news.text(row[0]) if row else ""
+
+    def test_changes_since_the_previous_edition(self):
         self.assertEqual(
-            self.news({}, dict(layers=("done", "partial"), library=1202, report="2026-12-28", state="merged")),
-            "Since yesterday Mine & yours 1 layer now done, 1 layer started, 2 new library PRs, new report, #4 merged")
+            self.change(dict(layers=("done", "partial"), library=1202, report="2026-12-28", state="merged"), {}),
+            f"1 layer now done, 1 layer started, +2 library PRs, #4 merged · {self.TODAY}")
+        self.assertEqual(self.change(dict(report="2026-12-28"), {}), f"new report · {self.TODAY}")
 
-    def test_new_roadmaps_are_named_up_to_three(self):
-        text = self.news(dict(merged=["A"], waiting=[1]), dict(merged=["A", "B"], waiting=[1, 2, 3, 5, 6]))
-        self.assertIn("1 roadmap merged B", text)
-        self.assertRegex(text, r"4 roadmaps proposed (Plan <\d>[ ,]*){3} and 1 more$")
-
-    def test_a_day_without_change_says_so_and_gives_the_date_after_a_gap(self):
-        self.assertEqual(self.news({}, {}, "2026-12-25"), "Since 25 Dec 2026 No change in my roadmaps and categories.")
+    def test_an_older_change_keeps_its_date(self):
+        self.assertEqual(self.change(dict(library=1201), dict(library=1201), dict(library=1201), {}),
+                         "+1 library PR · 8 Jan 2026")
 
     def test_missing_data_is_not_a_change(self):
-        self.assertIn("No change", self.news(dict(waiting=None), dict(waiting=[1, 2])))
-        self.assertIn("No change", self.news(dict(layers=(), library=0), {}))
-        self.assertEqual(news.news_line("", page(), "2026-12-29", "2026-12-28"), "")
+        self.assertEqual(self.change({}), "")
+        self.assertEqual(self.change({}, dict(layers=(), library=0)), "")
 
-    def test_the_line_is_above_the_followed_roadmaps(self):
-        text = news.with_news(page(), page(), "2026-12-29", "2026-12-28")
-        self.assertLess(text.index("Since yesterday"), text.index('<section id="personal"'))
+    def test_new_roadmaps_are_counted_beside_the_totals(self):
+        earlier = [("2026-01-09", news.facts(page(merged=["A"], waiting=[1])))]
+        new = dict(merged=["A", "B"], waiting=[1, 2, 3])
+        self.assertIn("2 merged (1 new) · 3 waiting (2 new)", page(earlier=earlier, **new))
+        self.assertIn("<strong>2 merged · 3 waiting</strong>", page(**new))
+        self.assertIn("3 waiting</strong>", page(earlier=[("2026-01-09", news.facts(page(waiting=None)))], **new))
 
 
 if __name__ == "__main__":
