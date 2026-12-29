@@ -160,9 +160,9 @@ header, style and footer of all saved pages, so that older editions follow.
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
 With `my_author_id`, a paper that cites you says so after its categories.
-**Fiche** opens the arXiv record, **HTML** the full text in HTML, **Abstract**
-the abstract, and **PDF** downloads the file from arXiv, named
-`Family names - Title - arXiv_ID.pdf`. MathJax, loaded from jsDelivr, renders
+As in AIM, a click on a paper opens or closes its abstract. **arXiv** opens the
+arXiv record, **HTML** the full text in HTML, and **PDF** downloads the file
+from arXiv, named `Family names - Title - arXiv_ID.pdf`. MathJax, loaded from jsDelivr, renders
 TeX formulas in titles and abstracts.
 
 ## Tests

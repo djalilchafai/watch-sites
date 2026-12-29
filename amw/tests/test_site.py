@@ -96,12 +96,12 @@ class PublicationTest(unittest.TestCase):
                       'script - arXiv_2612.00001.pdf"', archive)
         metadata = archive.split('<div class="paper-links">', 1)[1].split("</div>", 1)[0]
         self.assertIn('<span class="meta">example.A</span>', metadata)
-        self.assertIn('href="https://arxiv.org/abs/2612.00001">Fiche</a>', metadata)
+        self.assertIn('href="https://arxiv.org/abs/2612.00001">arXiv</a>', metadata)
         self.assertIn('href="https://arxiv.org/html/2612.00001">HTML</a>', metadata)
         self.assertIn('href="https://arxiv.org/pdf/2612.00001"', metadata)
         self.assertIn('aria-controls="abstract-2612.00001" aria-expanded="false">Abstract', metadata)
         positions = [metadata.index(label) for label in (
-            ">Abstract</button>", ">PDF</a>", ">HTML</a>", ">Fiche</a>", ">example.A</span>",
+            ">Abstract</button>", ">PDF</a>", ">HTML</a>", ">arXiv</a>", ">example.A</span>",
         )]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('<p class="abstract" id="abstract-2612.00001" hidden>A &lt; B</p>', archive)

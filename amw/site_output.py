@@ -103,17 +103,29 @@ a { color: #1a584a; text-underline-offset: .17em; }
 a:focus-visible, button:focus-visible, .paper-title:focus-visible {
     outline: 2px solid currentColor; outline-offset: 3px;
 }
-article { border-top: 1px solid #c8d1c9; padding: .8rem 0; overflow-wrap: anywhere; font-size: 14px; }
-main > article:first-child { border-top: 0; }
-article p { margin: .25rem 0; }
-.paper-links { display: flex; flex-wrap: wrap; align-items: baseline;
-               gap: .25rem 1rem; margin-top: .45rem; }
-.summary-toggle { color: #1a584a; background: #e8eee8; border: 1px solid #b3c2b9;
-                  border-radius: .3rem; padding: .12em .5em; font: inherit; cursor: pointer; }
-.summary-toggle:hover { background: #dce8df; }
-p.abstract { max-width: 95ch; margin-top: .55rem; font-size: 15px; }
-h3 + p { font-size: 13px; }
-article button, .summary-toggle { font-size: 12px; }
+/* A paper is a card, as an entry of AIM: a click opens it, and the chevron says so. Title,
+   then authors, categories, citations and links on one line, then the abstract. */
+article { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; position: relative;
+          margin-bottom: 7px; padding: 11px 50px 11px 42px; border: 1px solid #c8d1c9; border-radius: 6px;
+          background: #fffdf8; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; cursor: pointer; }
+article[hidden] { display: none; }
+article:hover, article:has([aria-expanded="true"]) { border-color: #b3c2b9; }
+article:has([aria-expanded="true"]) { box-shadow: 0 4px 16px #29554b18; }
+article h3 { flex-basis: 100%; margin: 0; }
+article p { margin: 0; color: #40564e; font-weight: 650; }
+.paper-links { display: contents; }
+.paper-links .meta { order: 1; }
+.paper-links a { order: 2; }
+.paper-links [role="status"] { order: 3; }
+article p.abstract { order: 4; flex-basis: 100%; margin: 9px 0 6px; padding-top: 13px; border-top: 1px solid #c8d1c9;
+                     color: inherit; font-size: 15px; font-weight: normal; cursor: auto; }
+.summary-toggle { position: absolute; right: 17px; top: 12px; display: grid; place-items: center;
+                  width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none;
+                  color: #40564e; font-size: 0; cursor: pointer; }
+.summary-toggle::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.6px 1.6px 0;
+                          transform: translateY(-2px) rotate(45deg); }
+.summary-toggle[aria-expanded="true"]::before { transform: translateY(2px) rotate(-135deg); }
+article:hover .summary-toggle { background: #e8eee8; color: #24594b; }
 mjx-container[display="true"] { overflow-x: auto; overflow-y: hidden; }
 .meta { color: #40564e; font-size: 13px; }
 footer { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid #c8d1c9; color: #53625a; font-size: 12px; }
@@ -131,8 +143,7 @@ footer p { margin: 0; }
 .controls button:hover { border-color: #24594b; color: #24594b; }
 .controls button:disabled { opacity: .5; cursor: default; border-color: #c8d1c9; color: #40564e; }
 /* A checkbox per paper, in a column left of the score bar, for Download selected. */
-main > article { position: relative; padding-left: 28px; }
-input.pick { position: absolute; left: 0; top: calc(.8rem + 4px); width: 16px; height: 16px; margin: 0;
+input.pick { position: absolute; left: 15px; top: 16px; width: 16px; height: 16px; margin: 0;
              accent-color: #24594b; cursor: pointer; }
 .download-status { flex: 1; color: #40564e; font-size: 12px; }
 """
@@ -321,6 +332,7 @@ def refresh_pages(output_dir):
                          updated, count=1, flags=re.S)
         if options.get("day"):
             updated = SECTION.sub(lambda _: section_header(text), updated, count=1)
+            updated = updated.replace(">Fiche</a>", ">arXiv</a>")  # until 2026-12-29
             updated = CITATION.sub(lambda mark: citation_mark(mark[1]), updated)
         generated = GENERATED.search(text)
         updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
@@ -381,7 +393,7 @@ def paper_html(paper):
 <button type="button" class="summary-toggle" aria-controls="abstract-{arxiv_id}" aria-expanded="false">Abstract</button>
 <a href="https://arxiv.org/pdf/{arxiv_id}" data-filename="{filename}">PDF</a>
 <a href="https://arxiv.org/html/{arxiv_id}">HTML</a>
-<a href="https://arxiv.org/abs/{arxiv_id}">Fiche</a>
+<a href="https://arxiv.org/abs/{arxiv_id}">arXiv</a>
 <span class="meta">{categories}</span>{cites}
 <span role="status"></span>
 </div>
@@ -436,6 +448,13 @@ SEARCH_SCRIPT = """(() => {
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && box.dataset.all && input.value.trim())
       location.href = box.dataset.all + '?q=' + encodeURIComponent(input.value.trim());
+  });
+  // A click anywhere on a paper presses its chevron, except on a link or a control, in the
+  // abstract itself, or at the end of a selection of text.
+  document.addEventListener('click', event => {
+    const paper = event.target.closest('main > article');
+    if (paper && !event.target.closest('a, button, input, .abstract') && !String(getSelection()))
+      paper.querySelector('button.summary-toggle')?.click();
   });
   // Expand all / Collapse all: every abstract of the page.
   document.addEventListener('click', event => {
