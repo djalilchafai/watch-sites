@@ -66,7 +66,7 @@ class CitationTests(unittest.TestCase):
         paper = {"id": "2612.00001", "title": "T", "authors": "A", "author_names": ["A"],
                  "categories": "example.A", "summary": "S", "score": 3,
                  "cited_author": "Ariane Mod\u00e9lis", "cites": ["One <b>", "Two"]}
-        self.assertIn('<strong class="meta" title="One &lt;b&gt;\nTwo">Citation</strong>',
+        self.assertIn('<strong class="meta" title="One &lt;b&gt;\nTwo">2 citations</strong>',
                       paper_html(paper))
         self.assertNotIn("Cit", paper_html({**paper, "cites": []}))
         self.assertIn('<span class="meta">Citations not checked</span>',

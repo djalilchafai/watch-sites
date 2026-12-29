@@ -268,7 +268,15 @@ def listing(output_dir, days, generated):
 
 
 # The mark of a paper that cites the author (before 2026-12-20: "Cites Name (n)").
-CITATION = re.compile(r'(<strong class="meta"[^>]*>)(?:Citation|Cites .*? \(\d+\))</strong>', re.S)
+CITATION = re.compile(r'<strong class="meta" title="([^"]*)">(?:Citation|\d+ citations|Cites .*? \(\d+\))</strong>', re.S)
+
+
+def citation_mark(titles):
+    """The mark of a paper that cites the user: how many papers, with their titles (escaped, one a line) on hover."""
+    count = titles.count("\n") + 1
+    return f'<strong class="meta" title="{titles}">{"Citation" if count == 1 else f"{count} citations"}</strong>'
+
+
 SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)?', re.S)
 
 
@@ -313,7 +321,7 @@ def refresh_pages(output_dir):
                          updated, count=1, flags=re.S)
         if options.get("day"):
             updated = SECTION.sub(lambda _: section_header(text), updated, count=1)
-            updated = CITATION.sub(r"\1Citation</strong>", updated)
+            updated = CITATION.sub(lambda mark: citation_mark(mark[1]), updated)
         generated = GENERATED.search(text)
         updated = re.sub(r"</main>\n(?:<footer>.*?</footer>\n)?",
                          lambda _: f"</main>\n{footer(generated and generated[1])}\n",
@@ -362,7 +370,7 @@ def paper_html(paper):
         cites = '\n<span class="meta">Citations not checked</span>'
     elif paper.get("cites"):
         cited = html.escape("\n".join(paper["cites"]))
-        cites = f'\n<strong class="meta" title="{cited}">Citation</strong>'
+        cites = "\n" + citation_mark(cited)
     score = f'{paper["score"]}/5'
     if paper["score"] >= 4:
         score = f"<strong>{score}</strong>"

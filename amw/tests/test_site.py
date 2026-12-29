@@ -151,7 +151,7 @@ class PublicationTest(unittest.TestCase):
 
     def test_the_line_above_the_papers_counts_those_citing_the_author(self):
         page = ('<main>\n<article>a<strong class="meta" title="x">Cites Ana B (2)</strong></article>'
-                '<article>b</article><article>c<strong class="meta">Cites Ana B (1)</strong></article>')
+                '<article>b</article><article>c<strong class="meta" title="y">Cites Ana B (1)</strong></article>')
         self.assertIn("<h2>3 papers · 2 with a citation</h2>", site_output.section_header(page))
         self.assertIn("<h2>1 paper · 1 with a citation</h2>", site_output.section_header(
             '<article><strong class="meta" title="x">Citation</strong></article>'))
