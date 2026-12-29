@@ -1899,7 +1899,7 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  .notice-summary{padding:10px 12px;gap:9px}.notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 /* On phones: the name and the sister sites, then the date, search and arrows. */
 @media(max-width:480px){
- .shell{padding:0 12px}.masthead .shell{width:calc(100% - 24px)}.brand{font-size:14px}.masthead-brand{display:contents}
+ .shell{padding-inline:12px}.masthead .shell{width:calc(100% - 24px)}.brand{font-size:14px}.masthead-brand{display:contents}
  .masthead-inner::after{content:"";order:2;flex-basis:100%;height:0}.edition-date{order:3}
  .watch-sites{border-left:0;padding-left:0}.watch-sites>*{padding:4px 6px}
  .nav{order:4;flex:1 1 0;flex-basis:0;min-width:0}.site-search input{min-width:0}}
