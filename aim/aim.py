@@ -2414,7 +2414,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
               '<p>Public web research; coverage is not exhaustive.</p>',
               '</div></details>']
     parts += ['</div>',
-              '</main></div><script type="text/javascript">' + PAGE_JS + '</script></body></html>\n']
+              '</main></div><script type="text/javascript">' + PAGE_JS + watch_common.PREVIEW_SCRIPT + '</script></body></html>\n']
     return with_mathjax('\n'.join(parts))
 
 

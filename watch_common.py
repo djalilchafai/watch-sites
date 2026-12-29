@@ -77,6 +77,42 @@ LOGO_STYLE = """<style>
 </style>"""
 
 
+# AIM and AMW: the mouse resting on a closed entry shows its abstract in a sheet laid over the
+# page, under the entry, so that nothing moves; a click still opens the entry itself. The mouse
+# goes through the sheet, and a touch screen, which has no hovering, never shows it.
+PREVIEW_SCRIPT = """(() => {
+  const sheet = document.createElement('div');
+  sheet.setAttribute('aria-hidden', 'true');  // screen readers have the entry itself
+  sheet.style.cssText = 'position:fixed;z-index:5;box-sizing:border-box;overflow:hidden;pointer-events:none;' +
+    'padding:12px 42px;border:1px solid #b3c2b9;border-radius:6px;background:#fffdf8;' +
+    'box-shadow:0 8px 24px #29554b33;font-size:15px;line-height:1.7;overflow-wrap:anywhere';
+  let current = null, timer = 0;
+  const hide = () => { clearTimeout(timer); sheet.remove(); };
+  const show = entry => {
+    const abstract = entry.querySelector('.abstract, .story-abstract');
+    if (!abstract || entry.open || entry.querySelector('[aria-expanded="true"]')) return;
+    sheet.replaceChildren(...abstract.cloneNode(true).childNodes);
+    const box = entry.getBoundingClientRect(), below = innerHeight - box.bottom, above = box.top;
+    sheet.style.left = box.left + 'px';
+    sheet.style.width = box.width + 'px';
+    sheet.style.paddingLeft = entry.querySelector('h3, .notice-title').getBoundingClientRect().left - box.left + 'px';
+    sheet.style.maxHeight = Math.max(below, above) - 8 + 'px';
+    document.body.append(sheet);
+    const under = sheet.offsetHeight + 8 <= below || below >= above;
+    sheet.style.top = (under ? box.bottom + 2 : box.top - 2 - sheet.offsetHeight) + 'px';
+  };
+  document.addEventListener('pointerover', event => {
+    const entry = event.pointerType === 'mouse' ? event.target.closest('main > article, details.notice') : null;
+    if (entry === current) return;
+    current = entry;
+    hide();
+    if (entry) timer = setTimeout(show, 400, entry);
+  });
+  document.documentElement.addEventListener('pointerleave', () => { current = null; hide(); });
+  for (const type of ['click', 'keydown', 'scroll']) document.addEventListener(type, hide, {capture: true, passive: true});
+})();"""
+
+
 def icon(site):
     """The site's favicon.png as a data URI, embedded in each page so that archives need no extra file;
     with the <link> of the page head."""
