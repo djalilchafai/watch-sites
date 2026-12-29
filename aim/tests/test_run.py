@@ -113,7 +113,7 @@ class ValidationTests(unittest.TestCase):
                      aim.page(answer, now, now, [name], archive=True, current_archive=name),
                      aim.browse_page({name: record}, [name])):
             self.assertNotIn('<script>alert', text)
-            self.assertNotIn('<img', text.replace(aim.BRAND_ICON, ''))
+            self.assertNotIn('<img', text)
             self.assertNotIn('onerror=alert(2)>"', text)
             self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt;', text)
             self.assertNotIn('http-equiv="refresh"', text)
@@ -294,8 +294,8 @@ class RunTests(Installation):
         for path, prefix in (('index.html', '../'), ('browse.html', '../'),
                              ('archives/20261215T070000Z-0123abcd.html', '../../')):
             text = (self.public / path).read_text()
-            self.assertIn('<a href="' + prefix + 'amw/" title="arXiv Math Watch">AMW</a>', text)
-            self.assertIn('<span aria-current="page" title="AI &amp; Maths Watch">AIM</span>', text)
+            self.assertIn('<a href="' + prefix + 'amw/" aria-label="AMW" title="arXiv Math Watch"><svg', text)
+            self.assertIn('<span role="img" aria-current="page" aria-label="AIM" title="AI &amp; Maths Watch"><svg', text)
             self.assertNotIn('tcw/', text)
 
     def test_history_keeps_only_the_items_of_the_day(self):

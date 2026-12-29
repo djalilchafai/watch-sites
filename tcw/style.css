@@ -19,10 +19,10 @@ a { color: var(--cyan); text-underline-offset: .22em; }
 a:hover { color: white; }
 :focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; }
 .shell { width: min(1190px, calc(100% - 3rem)); margin-inline: auto; }
-.site-header { border-bottom: 1px solid var(--line); }
-.header-layout { min-height: 56px; display: flex; align-items: center; gap: 12px; }
+/* The line is as wide as the text, as in AIM and AMW. */
+.header-layout { border-bottom: 1px solid var(--line); min-height: 57px; display: flex; align-items: center; gap: 12px; }
 .header-layout a { text-decoration: none; }
-.brand { color: var(--text); font-weight: 720; display: flex; align-items: center; gap: 8px; }
+.brand { color: var(--text); font-weight: 720; }
 .updated { margin-left: 1rem; color: var(--muted); font-size: 13px; white-space: nowrap; cursor: help; }
 /* Header, as in AIM and AMW: name and date; search, all editions, previous and next;
    the sister sites. The tools and the sister sites have the same size and place on

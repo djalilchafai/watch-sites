@@ -40,7 +40,7 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 
-FAVICON, FAVICON_LINK, BRAND_ICON = watch_common.icon("aim")
+FAVICON, FAVICON_LINK = watch_common.icon("aim")
 PARIS = ZoneInfo("Europe/Paris")
 # Defaults; settings.json in the private directory overrides them, the command line overrides both.
 RUNTIME_OPTIONS = {"engine": "codex", "codex_bin": "codex", "claude_bin": "claude", "model": "",
@@ -1703,14 +1703,16 @@ input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline
 .skip-link:focus{transform:translateY(0)}
 .shell{max-width:1238px;margin:auto;padding:0 24px}
 
-/* Header, as in AMW and TCW: icon, name and date; search, all editions, previous and
+/* Header, as in AMW and TCW: name and date; search, all editions, previous and
    next; the sister sites. The tools and the sister sites have the same size and place
    on the three sites (same width, heights and fonts in px), so that the mouse need not
    move from one site to the next. */
-.masthead{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--rule);background:var(--paper)}
-.masthead-inner{min-height:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+/* The line is as wide as the text, as in AMW and TCW: margins instead of the padding of .shell. */
+.masthead{position:sticky;top:0;z-index:10;background:var(--paper)}
+.masthead .shell{width:calc(100% - 48px);max-width:1190px;padding-inline:0;border-bottom:1px solid var(--rule)}
+.masthead-inner{min-height:57px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
 .masthead-brand{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
-.brand{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:700}
+.brand{color:var(--ink);text-decoration:none;font-size:16px;font-weight:700}
 .edition-date{font-size:13px;color:var(--muted);white-space:nowrap}
 .nav{display:flex;flex:1;flex-wrap:nowrap;align-self:flex-start;align-items:center;justify-content:flex-end;
  gap:16px;min-width:0;font-size:13px}
@@ -1892,12 +1894,12 @@ summary:hover .toggle-icon{background:var(--tint);color:var(--accent)}
  .archive-toolbar{grid-template-columns:1fr 1fr}.archive-toolbar button{grid-column:1/-1}
  .month-layout{grid-template-columns:1fr}.calendar-card{max-width:340px}}
 @media(max-width:640px){
- .shell{padding-left:20px;padding-right:20px}.nav{font-size:11px}.hero{padding:12px 0 6px}
+ .shell{padding-left:20px;padding-right:20px}.masthead .shell{width:calc(100% - 40px)}.nav{font-size:11px}.hero{padding:12px 0 6px}
  .edition-meta{margin-top:18px;gap:8px 15px}.status{font-size:10px}.channels{flex-basis:100%}
  .notice-summary{padding:10px 12px;gap:9px}.notice-title{font-size:17.5px}.notice-body{margin:0 12px}}
 /* On phones: the name and the sister sites, then the date, search and arrows. */
 @media(max-width:480px){
- .shell{padding:0 12px}.brand{font-size:14px}.masthead-brand{display:contents}
+ .shell{padding:0 12px}.masthead .shell{width:calc(100% - 24px)}.brand{font-size:14px}.masthead-brand{display:contents}
  .masthead-inner::after{content:"";order:2;flex-basis:100%;height:0}.edition-date{order:3}
  .watch-sites{border-left:0;padding-left:0}.watch-sites>*{padding:4px 6px}
  .nav{order:4;flex:1 1 0;flex-basis:0;min-width:0}.site-search input{min-width:0}}
@@ -2178,7 +2180,7 @@ def browse_page(records, names, demo=False, sites=''):
              '<title>' + watch_common.page_title("aim", "Archives") + '</title><style>' + PAGE_CSS + '</style></head><body>',
              '<a class="skip-link" href="#main">Skip to archive</a>',
              '<header class="masthead"><div class="shell masthead-inner">',
-             '<div class="masthead-brand"><a class="brand" href="index.html">' + BRAND_ICON + 'AI &amp; Maths Watch</a></div>',
+             '<div class="masthead-brand"><a class="brand" href="index.html">AI &amp; Maths Watch</a></div>',
              '<nav class="nav" aria-label="Main navigation"><div class="site-tools">',
              '<div class="navbar-search site-search" data-archive-search hidden><label class="sr-only" for="archive-search">Search all editions</label>',
              '<input id="archive-search" type="search" placeholder="Topic, researcher or keyword…" autocomplete="off">',
@@ -2315,7 +2317,7 @@ def page(digest, generated, start, archive_names, archive=False, demo=False,
         "<style>" + PAGE_CSS + "</style></head><body>",
         '<a class="skip-link" href="#main">Skip to research updates</a>',
         '<header class="masthead"><div class="shell masthead-inner">',
-        '<div class="masthead-brand"><a class="brand" href="' + home + '">' + BRAND_ICON + 'AI &amp; Maths Watch</a>',
+        '<div class="masthead-brand"><a class="brand" href="' + home + '">AI &amp; Maths Watch</a>',
         '<time class="edition-date" datetime="'
         + (edition_date if retrospective else generated).strftime('%Y-%m-%d') + '">' + e(date_label) + '</time></div>',
         '<nav class="nav" aria-label="Edition navigation">',

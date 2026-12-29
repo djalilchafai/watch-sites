@@ -23,13 +23,14 @@ def today():
     return dt.datetime.now(ZoneInfo("America/New_York")).date()
 
 
-FAVICON, FAVICON_LINK, BRAND_ICON = icon("amw")
+FAVICON, FAVICON_LINK = icon("amw")
 
 STYLE = """
 * { box-sizing: border-box; }
 :root { color-scheme: light; background: #f7f5ef; color: #202b29; }
 body { max-width: 1238px; margin: auto; padding: 0 24px 2rem; font: 1rem/1.5 system-ui, sans-serif; }
-header { border-bottom: 2px solid #29554b; }
+/* The line is as wide as the text, as in AIM and TCW. */
+header { border-bottom: 1px solid #29554b; }
 header > nav { min-height: 56px; flex-wrap: nowrap; }
 header h1, .edition-date { white-space: nowrap; }
 /* Header, as in AIM and TCW: name and date; search, all editions, previous and next;
@@ -75,7 +76,7 @@ a.nav-arrow:hover { background: #dce8df; }
 }
 h1, h2, h3 { font-family: Georgia, serif; line-height: 1.2; }
 h1 { font: 700 16px/1.2 system-ui, sans-serif; margin: 0; }
-h1 a { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+h1 a { color: inherit; text-decoration: none; }
 h1 a:hover { text-decoration: underline; }
 h2 { font-size: 1.55rem; margin: .7em 0 .6em; }
 h3 { font-size: 19.5px; font-weight: normal; margin: 0 0 .4rem; }
@@ -225,7 +226,7 @@ def header(output_dir, days, day=None, latest=False):
             if day else "")
     return f"""<header>
 <nav aria-label="Navigation">
-<h1><a href="{home}">{BRAND_ICON}arXiv Math Watch</a></h1>
+<h1><a href="{home}">arXiv Math Watch</a></h1>
 {date}{tools}
 {watch_sites(output_dir, prefix)}
 </nav>

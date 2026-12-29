@@ -59,13 +59,13 @@ class CommonTests(unittest.TestCase):
 
     def test_each_site_has_its_icon_and_source_link(self):
         for site in ("aim", "amw", "tcw"):
-            uri, head, brand = common.icon(site)
+            uri, head = common.icon(site)
             self.assertTrue(uri.startswith("data:image/png;base64,"))
             self.assertIn(uri, head)
-            self.assertIn('<svg class="brand-icon"', brand)
-            self.assertIn('class="turn"', brand)
+            self.assertIn('<svg class="brand-icon"', common.logo(site))
+            self.assertIn('class="turn"', common.logo(site))
             self.assertIn(f'{common.SOURCE}/tree/main/{site}"', common.source_link(site))
-        self.assertEqual(common.icon("absent"), ("", "", ""))
+        self.assertEqual(common.icon("absent"), ("", ""))
 
     def test_sister_sites_are_linked_only_when_published_next_to_each_other(self):
         with tempfile.TemporaryDirectory() as work:
@@ -74,8 +74,8 @@ class CommonTests(unittest.TestCase):
             (Path(work) / "aim").mkdir()
             (Path(work) / "aim" / "index.html").write_text("")
             links = common.watch_sites(here, "tcw", "../../")
-            self.assertIn('<a href="../../aim/" title="AI &amp; Maths Watch">AIM</a>', links)
-            self.assertIn('<span aria-current="page" title="Tau Ceti Watch">TCW</span>', links)
+            self.assertIn('<a href="../../aim/" aria-label="AIM" title="AI &amp; Maths Watch"><svg', links)
+            self.assertIn('<span role="img" aria-current="page" aria-label="TCW" title="Tau Ceti Watch"><svg', links)
             self.assertNotIn("AMW", links)
 
     def test_atomic_write_sets_the_mode_and_leaves_an_unchanged_file_alone(self):

@@ -438,8 +438,8 @@ class SiteTests(unittest.TestCase):
         sister.parent.mkdir()
         sister.write_text("")
         self.assertEqual(self.site("--offline"), (0, ""))
-        self.assertIn('<a href="../aim/" title="AI &amp; Maths Watch">AIM</a>', self.page())
-        self.assertIn('<span aria-current="page" title="Tau Ceti Watch">TCW</span>', self.page())
+        self.assertIn('<a href="../aim/" aria-label="AIM" title="AI &amp; Maths Watch"><svg', self.page())
+        self.assertIn('<span role="img" aria-current="page" aria-label="TCW" title="Tau Ceti Watch"><svg', self.page())
         self.assertNotIn("../amw/", self.page())
         self.assertNotIn('<div class="watch-sites"', self.personal.read_text(encoding="utf-8"))
 

@@ -11,7 +11,7 @@ from urllib.parse import quote
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import watch_common  # noqa: E402  (the module shared by AIM, AMW and TCW)
 
-FAVICON, FAVICON_LINK, BRAND_ICON = watch_common.icon("tcw")
+FAVICON, FAVICON_LINK = watch_common.icon("tcw")
 PROJECT = "https://taucetiproject.org"
 GH = "https://github.com/TauCetiProject"
 RECENT_DAYS = 14
@@ -431,12 +431,12 @@ def navigation(tools, sites):
 
 
 def restyle(page):
-    """A saved page with the current style, site name (its icon included) and source link."""
+    """A saved page with the current style, site name and source link."""
     css = Path(__file__).with_name("style.css").read_text(encoding="utf-8")
     page = re.sub(r"<style>.*?</style>", lambda _: f"<style>{css}</style>", page, count=1, flags=re.S)
     page = re.sub(r'<a href="[^"]*">Source code on GitHub</a>', lambda _: watch_common.source_link("tcw"), page, count=1)
     return re.sub(r'(<a class="brand" href="[^"]*">).*?(</a>)',
-                  lambda match: match[1] + BRAND_ICON + "Tau Ceti Watch" + match[2], page, count=1, flags=re.S)
+                  lambda match: match[1] + "Tau Ceti Watch" + match[2], page, count=1, flags=re.S)
 
 
 def refresh(page, day, tools, sites):
@@ -462,7 +462,7 @@ def listing(days, tools, sites):
 <body>
 <header class="site-header">
   <div class="shell header-layout">
-    <a class="brand" href="../">{BRAND_ICON}Tau Ceti Watch</a>
+    <a class="brand" href="../">Tau Ceti Watch</a>
     {navigation(tools, sites)}
   </div>
 </header>
@@ -505,7 +505,7 @@ def render(data, entries, changes, live, private, areas, recent, sites="", tools
 <body>
 <header class="site-header">
   <div class="shell header-layout">
-    <a class="brand" href="{home}">{BRAND_ICON}Tau Ceti Watch</a>
+    <a class="brand" href="{home}">Tau Ceti Watch</a>
     <span class="updated" title="{updated_tip}">{dated(stamp)}</span>
     {navigation(tools, sites)}
   </div>

@@ -65,9 +65,12 @@ def source_link(site):
     return f'<a href="{SOURCE}/tree/main/{site}">Source code on GitHub</a>'
 
 
-# On hover, the M and W of a logo turn upside down and back: AIM gets its W.
+# The logos of the sister sites are dimmed until hovered; then their M and W turn upside down
+# and back: AIM gets its W.
 LOGO_STYLE = """<style>
+.watch-sites>:not(style){display:flex;align-items:center;height:28px}
 .brand-icon{height:19px;flex:none}
+.watch-sites a:not(:hover,:focus-visible)>.brand-icon{opacity:.6}
 .brand-icon .turn{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:no-preference){a:hover>.brand-icon .turn,a:focus-visible>.brand-icon .turn{animation:turn 3.6s ease-in-out infinite}}
 @keyframes turn{0%{transform:none}17%,50%{transform:rotate(180deg)}67%,100%{transform:rotate(360deg)}}
@@ -76,14 +79,17 @@ LOGO_STYLE = """<style>
 
 def icon(site):
     """The site's favicon.png as a data URI, embedded in each page so that archives need no extra file;
-    with the <link> of the page head, and logo.svg, the picture before the name of the site."""
+    with the <link> of the page head."""
     path = ROOT / site / "favicon.png"
     if not path.is_file():
-        return "", "", ""
+        return "", ""
     uri = "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
-    return (uri, f'<link rel="icon" type="image/png" href="{uri}">',
-            (ROOT / site / "logo.svg").read_text(encoding="utf-8").replace("\n", "")
-            .replace("</svg>", LOGO_STYLE + "</svg>"))
+    return uri, f'<link rel="icon" type="image/png" href="{uri}">'
+
+
+def logo(site):
+    """logo.svg, the picture of a site in the links between sister sites."""
+    return (ROOT / site / "logo.svg").read_text(encoding="utf-8").replace("\n", "")
 
 
 def refresh_head(page, site, detail):
@@ -124,15 +130,16 @@ def github_authorize(request):
 
 
 def watch_sites(output_dir, current, prefix):
-    """Links to the sister sites found next to output_dir; prefix leads from a page to its parent."""
+    """The logos of this site and of the sister sites found next to output_dir, with links; prefix leads from a page to its parent."""
     found = {name for name, _, _ in WATCH_SITES
              if name != current and (Path(output_dir).parent / name / "index.html").is_file()}
     if not found:
         return ""
-    links = [(f'<span aria-current="page" title="{html.escape(title)}">{label}</span>' if name == current
-              else f'<a href="{prefix}{name}/" title="{html.escape(title)}">{label}</a>')
+    links = [(f'<span role="img" aria-current="page" aria-label="{label}" title="{html.escape(title)}">{logo(name)}</span>'
+              if name == current
+              else f'<a href="{prefix}{name}/" aria-label="{label}" title="{html.escape(title)}">{logo(name)}</a>')
              for name, label, title in WATCH_SITES if name == current or name in found]
-    return '<div class="watch-sites">' + "".join(links) + "</div>"
+    return '<div class="watch-sites">' + LOGO_STYLE + "".join(links) + "</div>"
 
 
 def atomic_write(path, content, mode=0o600):
