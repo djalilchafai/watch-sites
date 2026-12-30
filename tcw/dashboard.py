@@ -436,7 +436,7 @@ def site_tools(up, previous=None, following=None, prefix=""):
              + "</span>") if links else ""
     return ('<div class="site-tools"><div class="site-search" hidden><input type="search" '
             'aria-label="Find in this page" placeholder="Roadmap, area or pull request…"></div>'
-            f'{pager}</div><script>{PAGE_SCRIPT}\n{watch_common.PREVIEW_SCRIPT}</script>')
+            f'{pager}</div><script>{PAGE_SCRIPT}\n{watch_common.COMMON_SCRIPT}</script>')
 
 
 NAVIGATION = re.compile(r"<!-- navigation -->.*?<!-- /navigation -->", re.S)

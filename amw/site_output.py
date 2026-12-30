@@ -265,7 +265,7 @@ def site_tools(up, previous=None, following=None, prefix=""):
     return (f'<div class="site-tools"><div class="site-search"{every} hidden>'
             '<input type="search" aria-label="Find in this page" placeholder="Title, author or keyword…">'
             f'</div>{download}<span class="edition-pager" role="group" aria-label="Browse editions">'
-            + "".join(links) + "</span></div>\n<script>" + PAGE_SCRIPT + "\n" + watch_common.PREVIEW_SCRIPT + "</script>")
+            + "".join(links) + "</span></div>\n<script>" + PAGE_SCRIPT + "\n" + watch_common.COMMON_SCRIPT + "</script>")
 
 
 NOTICE = re.compile(r'<p class="notice"[^>]*>.*?</p>\n', re.S)

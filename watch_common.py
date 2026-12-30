@@ -81,8 +81,8 @@ LOGO_STYLE = """<style>
 </style>"""
 
 
-# The preview of a card under the mouse, for the three sites.
-PREVIEW_SCRIPT = (ROOT / "preview.js").read_text(encoding="utf-8").strip()
+# For the three sites: the preview of a card under the mouse, and the reload of a page left open.
+COMMON_SCRIPT = "\n".join((ROOT / name).read_text(encoding="utf-8").strip() for name in ("preview.js", "reload.js"))
 
 
 def icon(site):

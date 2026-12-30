@@ -556,7 +556,7 @@ class SiteTests(unittest.TestCase):
         self.assertEqual(self.site(), (0, ""))
         for path in (self.public, self.personal):
             from dashboard import PAGE_SCRIPT, watch_common
-            page = path.read_text(encoding="utf-8").replace(f"<script>{PAGE_SCRIPT}\n{watch_common.PREVIEW_SCRIPT}</script>", "")
+            page = path.read_text(encoding="utf-8").replace(f"<script>{PAGE_SCRIPT}\n{watch_common.COMMON_SCRIPT}</script>", "")
             for raw in ("<script", "<i>", "<b>", "<u>", "&amp;lt;", "&amp;amp;", "&amp;quot;"):
                 self.assertNotIn(raw, page)
             self.assertIn("#4 &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; · Merged", page)

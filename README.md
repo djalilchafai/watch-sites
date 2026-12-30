@@ -19,6 +19,7 @@ independent of the sources they watch and released under the [MIT licence](LICEN
 watch-sites/
 ├── watch_common.css  their common style: colours, top bar, cards
 ├── preview.js        the preview of a card under the mouse
+├── reload.js         a page left open reloads when a new edition is out
 ├── watch_common.py   what the three sites share: links between them, embedded icon,
 │                     English dates, source link, safe page writes
 ├── run-tests.sh      every test, offline
