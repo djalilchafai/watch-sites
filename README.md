@@ -22,7 +22,8 @@ watch-sites/
 ├── watch_common.py   what the three sites share: links between them, embedded icon,
 │                     English dates, source link, safe page writes
 ├── run-tests.sh      every test, offline
-├── aim/  amw/  tcw/  one directory per site: program, cron script, README, tests
+├── aim/  amw/  tcw/  one directory per site: program, style and scripts of its pages,
+│                     cron script, README, tests
 ```
 
 The last line of each page gives its generation time and the last commit of the code that
