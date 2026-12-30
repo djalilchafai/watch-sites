@@ -411,34 +411,8 @@ def watch_sites(output_dir, prefix="../"):
     return watch_common.watch_sites(output_dir, "tcw", prefix)
 
 
-SEARCH_SCRIPT = """(() => {
-  const box = document.querySelector('.site-search');
-  const fold = text => text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();
-  box.hidden = false;
-  box.querySelector('input').addEventListener('input', event => {
-    const terms = fold(event.target.value).split(/\\s+/).filter(Boolean);
-    for (const item of document.querySelectorAll('main article.roadmap-row, main .recent-list > li, main .archive-list > li'))
-      item.hidden = !terms.every(term => fold(item.textContent).includes(term));
-    for (const group of document.querySelectorAll('main details.recent-group'))
-      if (terms.length) group.open = Boolean(group.querySelector('.recent-list > li:not([hidden])'));
-  });
-  // A click anywhere on a roadmap opens or closes it, except on a link, in the details
-  // themselves, or at the end of a selection of text.
-  document.addEventListener('click', event => {
-    const details = event.target.closest('article.roadmap-row')?.querySelector('.rm-details');
-    if (details && !event.target.closest('a, .rm-details') && !String(getSelection())) details.open = !details.open;
-  });
-  // Expand all, Collapse all: the cards of their section.
-  document.addEventListener('click', event => {
-    const button = event.target.closest('.controls button');
-    if (!button) return;
-    for (const card of button.closest('section').querySelectorAll('.rm-details, .recent-group'))
-      card.open = button.dataset.open === 'true';
-  });
-  document.addEventListener('DOMContentLoaded', () => {
-    for (const controls of document.querySelectorAll('.controls')) controls.hidden = false;
-  });
-})();"""
+# Search, clicks, Expand all and Collapse all.
+PAGE_SCRIPT = Path(__file__).with_name("page.js").read_text(encoding="utf-8").strip()
 
 
 def site_tools(up, previous=None, following=None, prefix=""):
@@ -462,7 +436,7 @@ def site_tools(up, previous=None, following=None, prefix=""):
              + "</span>") if links else ""
     return ('<div class="site-tools"><div class="site-search" hidden><input type="search" '
             'aria-label="Find in this page" placeholder="Roadmap, area or pull request…"></div>'
-            f'{pager}</div><script>{SEARCH_SCRIPT}\n{watch_common.PREVIEW_SCRIPT}</script>')
+            f'{pager}</div><script>{PAGE_SCRIPT}\n{watch_common.PREVIEW_SCRIPT}</script>')
 
 
 NAVIGATION = re.compile(r"<!-- navigation -->.*?<!-- /navigation -->", re.S)
@@ -474,7 +448,7 @@ def navigation(tools, sites):
 
 
 def style():
-    return watch_common.STYLE + Path(__file__).with_name("style.css").read_text(encoding="utf-8")
+    return watch_common.STYLE + Path(__file__).with_name("page.css").read_text(encoding="utf-8")
 
 
 def restyle(page):
