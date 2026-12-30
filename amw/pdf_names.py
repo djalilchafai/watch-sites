@@ -14,7 +14,7 @@ PARTICLES = {
 
 
 def is_particle(token: str) -> bool:
-    return token.casefold() in PARTICLES
+    return token != "Y" and token.casefold() in PARTICLES  # "Jane Y Zhang": an initial
 
 
 def normalize_space(s: str) -> str:
