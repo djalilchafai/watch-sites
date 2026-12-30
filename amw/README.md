@@ -57,7 +57,7 @@ command fails and names the author.
 ## Papers that cite you
 
 With `my_author_id`, your own arXiv author identifier, each selected paper that
-cites one of your papers shows “Citation”, or “2 citations” and so on; hover over this mark to read the titles of
+cites one of your papers shows “citation”, or “2 citations” and so on, after its links; hover over this mark to read the titles of
 your papers that it cites. The line above the papers gives how many have one; a click
 there shows only these papers, a second one all of them.
 
@@ -160,7 +160,7 @@ header, style and footer of all saved pages, so that older editions follow.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
-With `my_author_id`, a paper that cites you says so after its categories.
+With `my_author_id`, a paper that cites you says so after its links.
 As in AIM, a click on a paper opens or closes its abstract, and the mouse resting
 on it shows the abstract over the page, without moving anything. **arXiv** opens the
 arXiv record, **HTML** the full text in HTML, and **PDF** downloads the file

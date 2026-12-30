@@ -73,7 +73,7 @@ a:focus-visible, button:focus-visible, .paper-title:focus-visible {
     outline: 2px solid currentColor; outline-offset: 3px;
 }
 /* A paper is a card, as an entry of AIM: a click opens it, and the chevron says so. Title,
-   then authors, categories, citations and links on one line, then the abstract. */
+   then authors, categories, links and citations on one line, then the abstract. */
 article { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; position: relative;
           margin-bottom: 7px; padding: 11px 50px 11px 42px; overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; cursor: pointer; }
 article h3 { flex-basis: 100%; margin: 0; }
@@ -82,6 +82,11 @@ article p { margin: 0; color: var(--muted); font-weight: 650; }
 .paper-links .meta { order: 1; }
 .paper-links a { order: 2; }
 .paper-links [role="status"] { order: 3; }
+/* A dot between authors, categories, links and citations. */
+article h3 + p::after, .paper-links span.meta::after { content: "·"; margin-left: 8px; font-weight: normal; }
+article h3 + p, .paper-links span.meta { margin-right: -4px; }
+.paper-links .citation::before { content: "·"; margin-right: 8px; color: var(--muted); font-weight: normal; }
+.paper-links .citation { margin-left: -4px; }
 article p.abstract { order: 4; flex-basis: 100%; margin: 9px 0 6px; padding-top: 13px; border-top: 1px solid var(--line);
                      color: inherit; font-size: 15px; font-weight: normal; cursor: auto; }
 .summary-toggle { padding: 0; border: 0; background: none; }
@@ -98,6 +103,7 @@ footer p { margin: 0; }
 .section-header h2 { flex: 1; margin: 0; white-space: nowrap; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
 /* The papers that cite the watched author: their mark, and the button that shows only them. */
 .paper-links .citation, .cited-only { color: var(--accent); }
+.paper-links .citation { order: 3; }  /* after the links */
 .cited-only { padding: 1px 6px; border: 0; border-radius: 5px; background: none; font: inherit; text-decoration: underline;
               text-underline-offset: .17em; cursor: pointer; }
 .cited-only:hover, .cited-only[aria-pressed="true"] { background: var(--tint-hover); }
@@ -255,14 +261,14 @@ def listing(output_dir, days, generated):
                 heading="Archives", generated=generated)
 
 
-# The mark of a paper that cites the author (before 2026-12-20: "Cites Name (n)").
-CITATION = re.compile(r'<strong class="meta(?: citation)?" title="([^"]*)">(?:Citation|\d+ citations|Cites .*? \(\d+\))</strong>', re.S)
+# The mark of a paper that cites the author (before 2026-12-20: "Cites Name (n)"; until 2026-12-30: "Citation").
+CITATION = re.compile(r'<strong class="meta(?: citation)?" title="([^"]*)">(?:[Cc]itation|\d+ citations|Cites .*? \(\d+\))</strong>', re.S)
 
 
 def citation_mark(titles):
     """The mark of a paper that cites the user: how many papers, with their titles (escaped, one a line) on hover."""
     count = titles.count("\n") + 1
-    return f'<strong class="meta citation" title="{titles}">{"Citation" if count == 1 else f"{count} citations"}</strong>'
+    return f'<strong class="meta citation" title="{titles}">{"citation" if count == 1 else f"{count} citations"}</strong>'
 
 
 SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)?', re.S)
