@@ -95,11 +95,34 @@ footer p { margin: 0; }
           color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 /* The line above the papers, as in AIM: their number, and buttons for the papers. */
 .section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
-.section-header h2 { margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
-/* A checkbox per paper, in a column left of the score bar, for Download selected. */
+.section-header h2 { flex: 1; margin: 0; white-space: nowrap; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
+/* The papers that cite the watched author: their mark, and the button that shows only them. */
+.paper-links .citation, .cited-only { color: var(--accent); }
+.cited-only { padding: 1px 6px; border: 0; border-radius: 5px; background: none; font: inherit; text-decoration: underline;
+              text-underline-offset: .17em; cursor: pointer; }
+.cited-only:hover, .cited-only[aria-pressed="true"] { background: var(--tint-hover); }
+.cited-only[aria-pressed="true"]::after { content: " ×"; }
+/* A checkbox per paper, in a column left of the score bar, for the Download button. */
 input.pick { position: absolute; left: 15px; top: 16px; width: 16px; height: 16px; margin: 0;
              accent-color: var(--accent); cursor: pointer; border-radius: 3px; }
-.download-status { flex: 1; color: var(--muted); font-size: 12px; }
+/* Download, in the top bar so that it stays in view, and what it is doing, just under it. */
+.download { position: relative; height: 32px; }
+.download button { width: 104px; height: 32px; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px;
+                   background: var(--tint); color: var(--accent); font: 14px/1 system-ui, sans-serif; cursor: pointer; }
+.download button:hover { background: var(--tint-hover); }
+.download button:disabled { border-color: var(--line); background: transparent; color: var(--muted); cursor: default; }
+.download-status:not(:empty) { position: absolute; top: calc(100% + 6px); right: 0; padding: 4px 10px;
+                               border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface);
+                               box-shadow: 0 4px 16px #29554b33; font-size: 13px; white-space: nowrap; }
+/* Room for it: a shorter search, and where the bar is tight a small button, only once a paper is checked. */
+@media (min-width: 821px) { .site-search input { width: clamp(120px, calc(100vw - 816px), 260px); } }
+@media (max-width: 480px), (min-width: 821px) and (max-width: 930px) {
+    .site-tools { gap: 6px; }
+    .download button { width: 44px; }
+    .download button:disabled, .download-word { display: none; }
+    .download button::before { content: "▼ "; font-size: 11px; }
+    .download-status:not(:empty) { right: -132px; } /* up to the end of the bar */
+}
 """
 
 MATHJAX = """<script>
@@ -233,13 +256,13 @@ def listing(output_dir, days, generated):
 
 
 # The mark of a paper that cites the author (before 2026-12-20: "Cites Name (n)").
-CITATION = re.compile(r'<strong class="meta" title="([^"]*)">(?:Citation|\d+ citations|Cites .*? \(\d+\))</strong>', re.S)
+CITATION = re.compile(r'<strong class="meta(?: citation)?" title="([^"]*)">(?:Citation|\d+ citations|Cites .*? \(\d+\))</strong>', re.S)
 
 
 def citation_mark(titles):
     """The mark of a paper that cites the user: how many papers, with their titles (escaped, one a line) on hover."""
     count = titles.count("\n") + 1
-    return f'<strong class="meta" title="{titles}">{"Citation" if count == 1 else f"{count} citations"}</strong>'
+    return f'<strong class="meta citation" title="{titles}">{"Citation" if count == 1 else f"{count} citations"}</strong>'
 
 
 SECTION = re.compile(r'<main>\n(?:<div class="section-header">.*?</div></div>\n)?', re.S)
@@ -250,15 +273,13 @@ def section_header(text):
     that cite the watched author, if any."""
     count = text.count('<article')
     citing = len(CITATION.findall(text))
-    citing = f' · {citing} with a citation' if citing else ''
+    citing = (' · <button type="button" class="cited-only" aria-pressed="false" title="Shows only these papers, or all again">'
+              f'{citing} with a citation</button>') if citing else ''
     controls = ('<div class="controls" data-panel-controls hidden>'
-                '<button type="button" data-download disabled title="Downloads the PDFs of the checked papers '
-                'in one ZIP file">Download selected</button>'
                 '<button type="button" data-open="true">Expand all</button>'
                 '<button type="button" data-open="false">Collapse all</button></div>') if count else '<div></div>'
     return ('<main>\n<div class="section-header">'
             f'<h2>{count} paper{"" if count == 1 else "s"}{citing}</h2>'
-            '<span class="download-status" role="status"></span>'
             + controls + '</div>\n')
 
 
@@ -356,7 +377,7 @@ def paper_html(paper):
 
 
 def site_tools(up, previous=None, following=None, prefix=""):
-    """Search, all editions (up, None on the listing itself), previous and next edition.
+    """Search, download, all editions (up, None on the listing itself), previous and next edition.
 
     The search filters the papers of the page, or the dates of the listing, without any
     request; the script lives in the header, which every run rebuilds in every page."""
@@ -375,9 +396,13 @@ def site_tools(up, previous=None, following=None, prefix=""):
                          f'{triangle}</span>')
     every = (f' data-all="{up}" title="Filters this page; Enter searches every edition"' if up
              else ' title="Searches every edition, by title and author"')
+    download = ('<span class="download"><button type="button" data-download disabled aria-label="Download the checked papers" '
+                'title="Check papers to download their PDFs in one ZIP file"><span class="download-word">Download</span> '
+                '<span class="download-count"></span></button>'
+                '<span class="download-status" role="status"></span></span>') if up else ""
     return (f'<div class="site-tools"><div class="site-search"{every} hidden>'
             '<input type="search" aria-label="Find in this page" placeholder="Title, author or keyword…">'
-            '</div><span class="edition-pager" role="group" aria-label="Browse editions">'
+            f'</div>{download}<span class="edition-pager" role="group" aria-label="Browse editions">'
             + "".join(links) + "</span></div>\n<script>" + SEARCH_SCRIPT + "\n" + watch_common.PREVIEW_SCRIPT + "</script>")
 
 
@@ -387,12 +412,14 @@ SEARCH_SCRIPT = """(() => {
   // ?q= in the address applies a search on arrival, and the listing passes it on.
   const box = document.querySelector('.site-search'), input = box.querySelector('input');
   const fold = text => text.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase();
+  let citedOnly = false;
   const filter = () => {
     const terms = fold(input.value).split(/\\s+/).filter(Boolean);
     const query = input.value.trim() ? '?q=' + encodeURIComponent(input.value.trim()) : '';
     for (const item of document.querySelectorAll('main > article, main li')) {
       const text = fold((item.dataset.search || '') + ' ' + item.textContent);
-      item.hidden = !terms.every(term => text.includes(term));
+      item.hidden = !terms.every(term => text.includes(term))
+        || (citedOnly && item.matches('article') && !item.querySelector('.citation'));
       const link = item.dataset.search !== undefined && item.querySelector('a');
       if (link) link.search = query;
     }
@@ -402,6 +429,14 @@ SEARCH_SCRIPT = """(() => {
   input.addEventListener('keydown', event => {
     if (event.key === 'Enter' && box.dataset.all && input.value.trim())
       location.href = box.dataset.all + '?q=' + encodeURIComponent(input.value.trim());
+  });
+  // "n with a citation" keeps only those papers; a second click shows them all.
+  document.addEventListener('click', event => {
+    const button = event.target.closest('.cited-only');
+    if (!button) return;
+    citedOnly = !citedOnly;
+    button.setAttribute('aria-pressed', String(citedOnly));
+    filter();
   });
   // A click anywhere on a paper presses its chevron, except on a link or a control, in the
   // abstract itself, or at the end of a selection of text.
@@ -434,14 +469,14 @@ SEARCH_SCRIPT = """(() => {
       article.prepend(box);
     }
   });
-  // Download selected: the PDFs of the checked papers, named as by the PDF link, in
+  // Download: the PDFs of the checked papers, named as by the PDF link, in
   // one ZIP file (stored, not compressed: PDFs already are), in every browser.
   const button = () => document.querySelector('[data-download]');
   const checked = () => [...document.querySelectorAll('input.pick:checked')];
   const count = () => {
     const n = checked().length;
     button().disabled = !n;
-    button().textContent = n ? 'Download ' + n + ' selected' : 'Download selected';
+    document.querySelector('.download-count').textContent = n || '';
   };
   document.addEventListener('change', event => { if (event.target.matches('input.pick')) count(); });
   const table = Array.from({length: 256}, (_, n) => {
@@ -517,6 +552,7 @@ SEARCH_SCRIPT = """(() => {
     }
     status.textContent = (files.length ? files.length + ' in ' + name : 'Nothing saved')
       + (failed ? ', ' + failed + ' unavailable' : '') + '.';
+    setTimeout(() => { status.textContent = ''; }, 10000);
     count();
   });
   const query = new URLSearchParams(location.search).get('q');

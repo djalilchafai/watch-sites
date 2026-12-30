@@ -147,14 +147,16 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(home.count('<div class="section-header">'), 1)
         self.assertIn(f'<div class="section-header"><h2>{papers} paper', home)
         self.assertIn("data-panel-controls hidden", home)
-        self.assertIn('<button type="button" data-download disabled', home)
+        self.assertIn('<button type="button" data-download disabled', home.split('</header>')[0])
+        self.assertEqual(home.count('<button type="button" data-download'), 1)
 
     def test_the_line_above_the_papers_counts_those_citing_the_author(self):
         page = ('<main>\n<article>a<strong class="meta" title="x">Cites Ana B (2)</strong></article>'
                 '<article>b</article><article>c<strong class="meta" title="y">Cites Ana B (1)</strong></article>')
-        self.assertIn("<h2>3 papers · 2 with a citation</h2>", site_output.section_header(page))
-        self.assertIn("<h2>1 paper · 1 with a citation</h2>", site_output.section_header(
-            '<article><strong class="meta" title="x">Citation</strong></article>'))
+        self.assertRegex(site_output.section_header(page), "<h2>3 papers · <button [^>]*>2 with a citation</button></h2>")
+        for mark in ('<strong class="meta" title="x">Citation</strong>', site_output.citation_mark("x")):
+            self.assertRegex(site_output.section_header(f"<article>{mark}</article>"),
+                             "<h2>1 paper · <button [^>]*>1 with a citation</button></h2>")
         self.assertIn("<h2>1 paper</h2>", site_output.section_header("<article>a</article>"))
 
     def test_old_pages_follow_the_current_header_and_style(self):

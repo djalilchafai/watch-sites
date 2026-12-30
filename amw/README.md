@@ -58,7 +58,8 @@ command fails and names the author.
 
 With `my_author_id`, your own arXiv author identifier, each selected paper that
 cites one of your papers shows “Citation”, or “2 citations” and so on; hover over this mark to read the titles of
-your papers that it cites. The line above the papers gives how many have one.
+your papers that it cites. The line above the papers gives how many have one; a click
+there shows only these papers, a second one all of them.
 
 At each run, AMW reads the list of your papers on arXiv, then the HTML version
 of each selected paper on arXiv, with one request per paper. One of your papers
@@ -152,8 +153,8 @@ nothing is shown. ▲ lists every edition, ◀ and ▶ lead to the previous and 
 one, and the search box filters the papers of the page without any request; Enter
 searches every edition, by title and author, in the list of editions, and opening an
 edition from there keeps the search. Above the papers, a line gives their number, with
-buttons that expand or collapse every abstract, and a checkbox left of each title
-selects papers for **Download selected**: their PDFs, named as above, come in one
+buttons that expand or collapse every abstract. A checkbox left of each title
+selects papers for **Download**, in the top bar: their PDFs, named as above, come in one
 ZIP file, `AMW-YYYY-MM-DD.zip`, saved in the usual download folder of the browser. Each run, even one that publishes nothing, rebuilds the
 header, style and footer of all saved pages, so that older editions follow.
 
