@@ -58,23 +58,35 @@ def family_name(author: str) -> str:
 def sanitize_filename(s: str) -> str:
     # Keep Unicode letters (including accented characters) and normalize their
     # representation so that visually identical names use the same filename.
+    s = re.sub(r"\\(math(bb|cal|rm|bf|frak|sf|scr)|text|operatorname|rm|bf|it|em)(?![a-zA-Z])\s*", "", s)
     s = unicodedata.normalize("NFC", normalize_space(s))
 
-    # Remove characters forbidden by Windows; this is also safe on Unix-like
-    # systems.  NUL and other invisible control/format characters are removed
-    # separately, while letters from every Unicode alphabet are preserved.
-    s = re.sub(r'[\\/:*?"<>|]', "", s)
+    # Remove the rest of the TeX and the characters forbidden by Windows; NUL and
+    # other invisible characters go too, letters of every alphabet are preserved.
+    s = re.sub(r'[\\/:*?"<>|${}^_]', "", s)
     s = "".join(ch for ch in s if not unicodedata.category(ch).startswith("C"))
-    s = normalize_space(s).strip(" .")
-    return s[:220] or "untitled"
+    return normalize_space(s).strip(" .")
 
 
 def author_stem(authors: list[str]) -> str:
     names = [family_name(a) for a in authors if normalize_space(a)]
-    names = [n for n in names if n]
-    return " ".join(names) or "Unknown"
+    return " ".join(n for n in names if n)
+
+
+def size(s: str) -> int:
+    return len(s.encode())
 
 
 def pdf_filename(authors, title, arxiv_id):
-    stem = sanitize_filename(author_stem(authors))
-    return f"{stem} - {sanitize_filename(title)} - arXiv_{sanitize_filename(arxiv_id)}.pdf"
+    """Same rules as the browser extension Click & Save: see tests/noms-communs.json.
+
+    A file name holds 255 bytes: at most 120 for the authors, 240 in all; the title is what gets cut.
+    """
+    stem = sanitize_filename(author_stem(authors)) or "Anonymous"
+    while size(stem) > 120:
+        stem = stem.rpartition(" ")[0] or stem[:-1]
+    end = f" - arXiv_{sanitize_filename(arxiv_id.replace('/', '.'))}.pdf"
+    title = sanitize_filename(title) or "Untitled"
+    while size(f"{stem} - {title}{end}") > 240:
+        title = title[:-1]
+    return f"{stem} - {title.strip()}{end}"
