@@ -90,7 +90,9 @@
       const local = new DataView(new ArrayBuffer(30)), entry = new DataView(new ArrayBuffer(46));
       local.setUint32(0, 0x04034b50, true);
       entry.setUint32(0, 0x02014b50, true);
-      entry.setUint16(4, 20, true);
+      // Made on Unix, as a plain file: otherwise unzip takes the accents of the names for those of DOS.
+      entry.setUint16(4, 3 << 8 | 20, true);
+      entry.setUint32(38, 0o100644 * 65536, true);
       for (const [view, at] of [[local, 4], [entry, 6]]) {
         view.setUint16(at, 20, true);           // version needed
         view.setUint16(at + 2, 0x0800, true);   // names in UTF-8
