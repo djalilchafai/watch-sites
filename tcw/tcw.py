@@ -259,15 +259,18 @@ def formalization(progress, entries):
 
 
 def roadmap_details(row):
-    """Status summary, layers, next steps and library activity of one roadmap."""
+    """Last report, layers and library activity of one roadmap."""
     status = row.get("status") or {}
     activity = row.get("activity") or {}
-    names = row.get("layers") or row.get("layer_ids") or [f"Layer {n}" for n in range(1, len(row["states"]) + 1)]
+    ids = row.get("layer_ids") or [f"Layer {n}" for n in range(1, len(row["states"]) + 1)]
+    remaining = (row.get("assessment") or {}).get("remaining") or {}
     return {
-        "glance": status.get("glance") or "",
         "report": (status.get("ts") or "")[:10],
-        "frontier": [item["name"] for item in status.get("frontier") or [] if item.get("name")],
-        "layers": list(zip(names, row["states"])),
+        "layers": list(zip(row.get("layers") or ids, row["states"])),
+        "ids": ids,
+        # What the report says is left to do in each partial layer.
+        "remaining": {layer: remaining[layer] for layer, state in zip(ids, row["states"])
+                      if state == "partial" and remaining.get(layer)},
         "activity": {key: activity.get(key) for key in ("total", "open", "last")} if activity else None,
     }
 
@@ -484,8 +487,27 @@ def needs_text(readme):
     return "\n".join(kept)
 
 
+def plain(markdown):
+    """A heading without its links and `code` marks."""
+    return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", markdown).replace("`", "").strip()
+
+
+def section_titles(readme):
+    """The numbered titles of the sections of each layer that has some: {"1": ["1.1 Cores", "1.2 Duality"]}."""
+    sections = {}
+    for layer, number, title in re.findall(r"^### §?(\d+)\.(\d+)(?![.\d])(.*)$", readme, re.M):
+        sections.setdefault(layer, {}).setdefault(int(number), f"{layer}.{number} {plain(title)}".strip())
+    return {layer: [titles[number] for number in sorted(titles)] for layer, titles in sections.items()}
+
+
+def roadmap_title(readme, slug):
+    found = re.search(r"^# (?:Roadmap:\s*)?(.+)$", readme, re.M)
+    title = plain(found[1]) if found else slug
+    return title[:1].upper() + title[1:]
+
+
 def roadmap_links(cache, entries):
-    """Mark each of my roadmaps core or not, and list the other roadmaps on main that need it.
+    """Mark each of my roadmaps core or not, read the titles of its sections, and list the other roadmaps on main that need it.
 
     Core comes from its metadata.toml; a roadmap needs mine when its *Needs:* lines or Dependencies
     blocks cite mine by name and section or layer, as Tau Ceti's README asks (`Name §1.2`, `Name Layer 2`).
@@ -507,13 +529,14 @@ def roadmap_links(cache, entries):
         needs = needs_text(texts[oid])
         for target, pattern in cited.items():
             if target != slug and pattern.search(needs):
-                needed_by[target].append(slug)
+                needed_by[target].append(roadmap_title(texts[oid], slug))
     for entry in entries:
         slug = roadmap_slug(entry["upstream"]) if entry["upstream"] else None
         if slug in mine and (slug, "README.md") in files:
             meta = texts.get(files.get((slug, "metadata.toml")), "")
             entry["core"] = bool(re.search(r"^core\s*=\s*true\s*$", meta, re.M))
             entry["needed_by"] = needed_by[slug]
+            entry["sections"] = section_titles(texts[files[(slug, "README.md")]])
 
 
 def roadmap_news(entries, areas, progress, first, today):

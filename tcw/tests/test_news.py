@@ -11,7 +11,7 @@ def page(layers=("partial", "untouched"), library=1200, report="2026-12-20", sta
     """The two sections read by news.py, as the dashboard writes them."""
     entry = {"title": "Mine & yours", "upstream": "TauCetiRoadmap/Topic", "status": None, "due": None,
              "submissions": [{"number": 4, "title": "Four", "state": state}],
-             "detail": {"glance": "Begun.", "report": report, "frontier": [],
+             "detail": {"report": report,
                         "layers": [(f"Layer {n}: `x`", value) for n, value in enumerate(layers)],
                         "activity": {"total": library, "open": 1, "last": "2026-12-28"}}}
     recent = {"categories": ["math.PR"],
@@ -35,16 +35,20 @@ class NewsTests(unittest.TestCase):
     def test_changes_since_the_previous_edition(self):
         self.assertEqual(
             self.change(dict(layers=("done", "partial"), library=1202, report="2026-12-28", state="merged"), {}),
-            f"1 layer now done, 1 layer started, +2 library PRs, #4 merged · {self.TODAY}")
-        self.assertEqual(self.change(dict(report="2026-12-28"), {}), f"new report · {self.TODAY}")
+            f"1 layer now done, 1 layer started, +2 PRs merged, #4 merged {self.TODAY}")
+        self.assertEqual(self.change(dict(report="2026-12-28"), {}), f"new report {self.TODAY}")
 
     def test_an_older_change_keeps_its_date(self):
         self.assertEqual(self.change(dict(library=1201), dict(library=1201), dict(library=1201), {}),
-                         "+1 library PR · 8 Jan 2026")
+                         "+1 PR merged 8 Jan 2026")
 
     def test_missing_data_is_not_a_change(self):
         self.assertEqual(self.change({}), "")
         self.assertEqual(self.change({}, dict(layers=(), library=0)), "")
+
+    def test_library_count_of_editions_before_2027(self):
+        self.assertEqual(news.roadmap_facts("<p><strong>Library PRs</strong> 1,201 (2 open)</p>")["library"], 1201)
+        self.assertEqual(news.roadmap_facts(page())["library"], 1200)
 
     def test_new_roadmaps_are_counted_beside_the_totals(self):
         earlier = [("2026-01-09", news.facts(page(merged=["A"], waiting=[1])))]

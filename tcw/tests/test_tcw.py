@@ -133,11 +133,63 @@ class TCWTests(unittest.TestCase):
         self.assertIn('?area=math.PR"', category_link(entries[0]))
         self.assertEqual(category_link(entries[1]), "")
         note = formalization_note(entries[0])
-        self.assertIn("<strong>25%</strong>", note)
-        self.assertIn("1/4 done · 1 partial", note)
+        self.assertIn("<strong>1/4 layers</strong><span class=\"muted\"> · 1 partial</span>", note)
+        self.assertIn("25%", note)
         self.assertIn("Not yet assessed · 2 layers", formalization_note(entries[1]))
         self.assertIn("Not on the roadmap board yet", formalization_note(entries[2]))
         self.assertIn("Not on the roadmap board yet", formalization_note(entries[3]))
+
+    def test_row_and_panel_show_the_layers_by_state(self):
+        from dashboard import details_panel, formalization_cell
+        row = {"id": "TauCetiRoadmap/Topic", "states": ["done", "partial", "untouched"],
+               "layers": ["Layer 1: a", "Layer 2: b", "Layer 3: c"], "layer_ids": ["Layer 1", "Layer 2", "Layer 3"],
+               "assessment": {"remaining": {"Layer 2": "cores (§2.2); `x < y`", "Layer 3": "everything"}},
+               "activity": {"total": 1200, "open": 2, "last": "2026-12-29T11:03:15Z"}}
+        entry = {"upstream": "TauCetiRoadmap/Topic"}
+        tcw.formalization({"schema_version": 3, "rows": [row]}, [entry])
+        cell = formalization_cell(entry)
+        self.assertIn('data-prs="1200"', cell)
+        self.assertIn('<i class="done"></i><i class="partial"></i><i class="untouched"></i></span>33%', cell)
+        panel = details_panel(entry)
+        for group in ("Done (1)", "Partial (1)", "Not started (1)"):
+            self.assertIn(f"<h4>{group}</h4>", panel)
+        self.assertIn("<p><b>Also to do:</b> <code>x &lt; y</code></p>", panel)
+        self.assertIn("<p>1,200 library PRs merged, 2 open</p>", panel)
+        self.assertNotIn("everything", panel)
+
+    def test_sections_are_counted_by_layer(self):
+        from dashboard import details_panel, formalization_cell
+        import news
+        readme = "## Layer 1: a\n### 1.1 x\n### 1.2 y\n### Dependencies\n## Layer 10: b\n### 10.1 z\n### From Mathlib 1.3\n"
+        self.assertEqual(tcw.section_titles(readme), {"1": ["1.1 x", "1.2 y"], "10": ["10.1 z"]})
+        entry = {"upstream": "TauCetiRoadmap/Topic", "needed_by": ["A & B", "C"], "sections": {"1": ["1.1 x", "1.2 `y`>"], "10": ["10.1 z"]}}
+        tcw.formalization({"schema_version": 3, "rows": [
+            {"id": "TauCetiRoadmap/Topic", "states": ["done", "partial"], "layers": ["Layer 1: a", "Layer 10: b"],
+             "layer_ids": ["Layer 1", "Layer 10"], "assessment": {"remaining": {"Layer 10": "§10.1"}}}]}, [entry])
+        self.assertIn("<strong>1/2 layers</strong><span class=\"muted\"> · 1 partial · 3 §<", formalization_cell(entry))
+        panel = details_panel(entry)
+        self.assertIn("<p><strong>Needed by</strong><br>A &amp; B<br>C</p>", panel)
+        self.assertIn(' · 2 §</span><ul><li class="done">1.1 x <b>done</b></li><li class="done">1.2 `y`&gt; <b>done</b></li></ul></li>', panel)
+        self.assertIn('<li class="todo">10.1 z <b>to do</b></li></ul></li>', panel)
+        self.assertEqual(news.roadmap_facts(panel)["layers"], {"Layer 1: a": "done", "Layer 10: b": "partial"})
+
+    def test_other_sections_are_done_only_if_the_report_places_all_that_is_left(self):
+        from dashboard import layer_item
+        sections = {"1": ["1.1 a", "1.2 b"]}
+        done = '<li class="done">1.1 a <b>done</b></li>'
+        self.assertIn(done, layer_item("Layer 1", "L", "partial", {"Layer 1": "cores (§1.2)"}, sections))
+        for words in ("cores (§1.2); duality", "duality", ""):
+            self.assertIn("<li>1.1 a</li>", layer_item("Layer 1", "L", "partial", {"Layer 1": words}, sections))
+        self.assertIn("<li>1.1 a</li>", layer_item("Layer 1", "L", "untouched", {}, sections))
+
+    def test_sections_left_are_those_of_the_layer(self):
+        from dashboard import cited_sections
+        for layer, words, expected in (
+                ("Layer 1", "§1.1: kernel; §1.4 Fourier; §§1.2–1.3, 1.6–1.7", {1, 2, 3, 4, 6, 7}),
+                ("Layer 5", "the 5.1 API; 5.3 uniqueness", {1, 3}),
+                ("Layer 7", "decay, Prop 7.8.3 and §4.2, P((n−1)/(ρn))", set()),
+                ("Layer 10", "§10.2(a)–(b) and §1.3", {2})):
+            self.assertEqual(cited_sections(layer, words), expected)
 
     def test_recent_roadmaps_in_my_categories(self):
         from datetime import date
@@ -183,11 +235,7 @@ class TCWTests(unittest.TestCase):
             verdicts = tcw.ai_verdicts(7, "bbb2222" + "0" * 33)
         self.assertEqual(verdicts, [{"roadmap": "A", "verdict": "approve", "current": True},
                                     {"roadmap": "B", "verdict": "changes needed", "current": False}])
-        from dashboard import actual_wait, ai_text, queue_text
-        self.assertEqual(ai_text(verdicts), "AI review: A accepted; B need changes. The latest commit is not reviewed yet.")
-        self.assertEqual(ai_text([]), "No AI review verdict found.")
-        self.assertEqual(queue_text({"waiting": "review", "older": 2, "total": 11}),
-                         "by its label it waits for review, like 10 other pull requests, 2 of them older")
+        from dashboard import actual_wait
         review = {"waiting": "review", "older": 0, "total": 1}
         self.assertEqual(actual_wait(review, verdicts), "the AI review of its latest commit")
         current = [dict(item, current=True) for item in verdicts]
@@ -275,13 +323,13 @@ class TCWTests(unittest.TestCase):
                 # The second run finds every blob in the clone.
                 again = [{"upstream": "TauCetiRoadmap/Mine"}]
                 tcw.roadmap_links(cache, again)
-            self.assertEqual(entries[0], {"upstream": "TauCetiRoadmap/Mine", "core": True, "needed_by": ["Done", "User"]})
-            self.assertEqual(entries[1], {"upstream": "TauCetiRoadmap/Lone", "core": False, "needed_by": []})
+            self.assertEqual(entries[0], {"upstream": "TauCetiRoadmap/Mine", "core": True, "needed_by": ["Done", "User"],
+                                          "sections": {"1": ["1.1 Base"]}})
+            self.assertEqual(entries[1], {"upstream": "TauCetiRoadmap/Lone", "core": False, "needed_by": [], "sections": {}})
             self.assertNotIn("core", entries[2])
             self.assertEqual(again[0]["needed_by"], ["Done", "User"])
             from dashboard import links_note
             self.assertIn(">core · needed by 2</span>", links_note(entries[0]))
-            self.assertIn("needed by Done, User", links_note(entries[0]))
             self.assertIn(">not core</span>", links_note(entries[1]))
             self.assertEqual(links_note(entries[2]), "")
 
@@ -313,7 +361,7 @@ class TCWTests(unittest.TestCase):
         self.assertIn("1 opened more than 30 days ago", html)
         self.assertIn("2 waiting", html)
 
-    def test_waiting_line_is_short_with_details_in_tooltip(self):
+    def test_waiting_line_is_short(self):
         from dashboard import waiting_panel
         entry = {"submissions": [{"number": 6, "state": "open", "title": "T",
                                   "queue": {"waiting": "review", "older": 4, "total": 9},
@@ -322,7 +370,7 @@ class TCWTests(unittest.TestCase):
         html = waiting_panel(entry)
         self.assertIn("waits for its author: the AI review asks for changes to B · AI: 1 of 2 roadmaps accepted"
                       " · 4 older waiting for review</p>", html)
-        self.assertIn('title="AI review: A accepted; B need changes. By its label', html)
+        self.assertNotIn("title=", html)
 
     def test_first_dates_come_from_readme_additions(self):
         import subprocess
@@ -475,7 +523,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn("#4 Live four · Merged", page)
         self.assertIn("#5</a> waits for a review · no AI verdict", page)
         self.assertIn("Another roadmap", page)
-        self.assertIn("<strong>100%</strong>", page)
+        self.assertIn("<strong>1/1 layers</strong>", page)
         self.assertIn("core · needed by 1</span>", page)
 
     def test_each_unavailable_part_returns_1_and_still_writes_the_pages(self):
@@ -561,9 +609,9 @@ class SiteTests(unittest.TestCase):
                 self.assertNotIn(raw, page)
             self.assertIn("#4 &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; · Merged", page)
             self.assertIn("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;</a>", page)
-            self.assertIn('title="AI review: &lt;i&gt;A&amp;B&quot; need changes.', page)
+            self.assertIn('the AI review asks for changes to &lt;i&gt;A&amp;B&quot; ·', page)
             self.assertIn("asks for changes to &lt;i&gt;A&amp;B&quot;", page)
-            self.assertIn("(&lt;b&gt;2&lt;/b&gt; open)", page)
+            self.assertIn("3 library PRs merged, &lt;b&gt;2&lt;/b&gt; open", page)
 
 
 if __name__ == "__main__":

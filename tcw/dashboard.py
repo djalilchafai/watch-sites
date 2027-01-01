@@ -61,7 +61,7 @@ def last_change(title, row, earlier):
     if not found:
         return None
     day, words = found
-    return day, f'<span class="rm-change">{escape(", ".join(words))} · {dated(day)}</span>'
+    return day, f'<span class="rm-change">{escape(", ".join(words))}<br>{dated(day)}</span>'
 
 
 def layer_change(path, changes):
@@ -69,30 +69,47 @@ def layer_change(path, changes):
         return ""
     slug = path.split("/", 1)[1]
     if slug not in changes:
-        return '<span class="rm-change none" title="No change yet" aria-label="No change yet">–</span>'
+        return '<span class="rm-change none" aria-label="No change yet">–</span>'
     day, units = changes[slug]
-    return (f'<span class="rm-change" title="Latest net change in reported done layers">'
-            f'{units:+,} layer{"s" if abs(units) != 1 else ""} · {dated(day)}</span>')
+    return (f'<span class="rm-change">'
+            f'{units:+,} layer{"s" if abs(units) != 1 else ""} done<br>{dated(day)}</span>')
+
+
+def library_text(detail):
+    """The pull requests of the library for a roadmap: "1,200 library PRs merged, 2 open"."""
+    activity = (detail or {}).get("activity") or {}
+    merged = activity.get("total") or 0
+    if not merged:
+        return ""
+    waiting = f', {activity["open"]} open' if activity.get("open") else ""
+    return f'{merged:,} library PR{"" if merged == 1 else "s"} merged{waiting}'
+
+
+def formalization_cell(entry):
+    """Layers done and partial, and the share of layers done, which is Tau Ceti's own measure.
+
+    The number of merged library pull requests is in data-prs, which news.py reads."""
+    activity = (entry.get("detail") or {}).get("activity") or {}
+    return f'<div class="formalization" data-prs="{activity.get("total") or 0}">{formalization_note(entry)}</div>'
 
 
 def formalization_note(entry):
     if "formalization" not in entry:
-        return '<div class="formalization"></div>'
+        return ""
     counts = entry["formalization"]
     if not counts or not counts["layers"]:
-        return '<div class="formalization muted">Not on the roadmap board yet</div>'
+        return '<span class="muted">Not on the roadmap board yet</span>'
     total = counts["layers"]
     if counts["unassessed"] == total:
-        return f'<div class="formalization muted">Not yet assessed · {total} layers</div>'
+        return f'<span class="muted">Not yet assessed · {total} layers</span>'
     percent = round(100 * counts["done"] / total)
-    details = [f'{counts["done"]}/{total} done']
-    details += [f'{counts[state]} {state}' for state in ("partial", "unassessed") if counts[state]]
-    rest = total - counts["done"] - counts["partial"]
-    bar = (f'<span class="layer-bar" aria-hidden="true"><i class="done" style="flex:{counts["done"]}"></i>'
-           f'<i class="partial" style="flex:{counts["partial"]}"></i><i class="rest" style="flex:{rest}"></i></span>')
-    label = escape(f'{percent}% of {total} layers reported done by Tau Ceti; {counts["partial"]} partial, not counted', quote=True)
-    return (f'<div class="formalization" title="{label}"><strong>{percent}%</strong>{bar}'
-            f'<span>{" · ".join(details)}</span></div>')
+    # One piece per layer, in their order.
+    pieces = "".join(f'<i class="{state}"></i>' for _, state in entry["detail"]["layers"])
+    sections = sum(map(len, (entry.get("sections") or {}).values()))
+    partial = f' · {counts["partial"]} partial' if counts["partial"] else ""
+    return (f'<strong>{counts["done"]}/{total} layers</strong>'
+            f'<span class="muted">{partial}{f" · {sections} §" if sections else ""}</span>'
+            f'<span class="rm-share"><span class="layer-bar" aria-hidden="true">{pieces}</span>{percent}%</span>')
 
 
 def category_link(entry):
@@ -100,7 +117,7 @@ def category_link(entry):
         return ""
     code, topic = entry["category"]
     tip = escape(f"Main category: {code} · {topic}", quote=True)
-    return (f'<a class="category" href="{PROJECT}/structure.html?area={quote(code)}" title="{tip}" '
+    return (f'<a class="category" href="{PROJECT}/structure.html?area={quote(code)}" '
             f'aria-label="{tip}">{escape(code)}</a>')
 
 
@@ -108,13 +125,8 @@ def links_note(entry):
     """Whether the roadmap is core, and how many other roadmaps on main need it."""
     if "core" not in entry:
         return ""
-    needed_by = entry["needed_by"]
-    count = f" · needed by {len(needed_by)}" if needed_by else ""
-    tip = ("Core area" if entry["core"] else "Not in a core area") + " · " + (
-        "needed by " + ", ".join(needed_by) if needed_by else "no other roadmap cites it in its needs")
-    tip = escape(tip, quote=True)
-    return (f'<span class="rm-links" title="{tip}" aria-label="{tip}">'
-            f'{"core" if entry["core"] else "not core"}{count}</span>')
+    count = f' · needed by {len(entry["needed_by"])}' if entry["needed_by"] else ""
+    return f'<span class="rm-links">{"core" if entry["core"] else "not core"}{count}</span>'
 
 
 def inline(text):
@@ -122,29 +134,76 @@ def inline(text):
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escape(text))
 
 
-LAYER_STATE = {"done": "lime", "partial": "purple", "untouched": "neutral", "unassessed": "muted"}
+# The groups of layers of a roadmap: states, title, colour.
+LAYER_GROUPS = ((("done",), "Done", "lime"), (("partial",), "Partial", "purple"),
+                (("untouched", "unassessed"), "Not started", "neutral"))
+SECTIONS = re.compile(r"(?<![\d.])(\d+)\.(\d+)(?!\.?\d)(?:\s*[–-]\s*(?:\d+\.)?(\d+)(?!\.?\d))?")
+
+
+def cited_sections(layer, words):
+    """The numbers of the sections of a layer that its report cites among what is left."""
+    number = re.search(r"\d+", layer)
+    found = set()
+    for major, first, last in SECTIONS.findall(words):
+        if number and major == number[0] and int(last or first) < 100:
+            found.update(range(int(first), int(last or first) + 1))
+    return found
+
+
+def layer_item(layer, name, state, remaining, sections):
+    """One layer and the titles of its sections, each marked done or to do when the report settles it.
+
+    In a partial layer, the sections that the report cites are to do. The others are done only if
+    it gives the section of everything that is left; otherwise they have no mark.
+    news.py reads the state of the layer in data-state, and its name up to the layer-size span."""
+    number = re.search(r"\d+", layer)
+    titles = sections.get(number[0], []) if number else []
+    words = remaining.get(layer) or ""
+    cited = {f"{number[0]}.{section}" for section in cited_sections(layer, words)} if number else set()
+    # In the words of the report, what is to do without giving its section.
+    others = [inline(part.strip()) for part in words.split(";") if part.strip() and not SECTIONS.search(part)]
+    settled = state == "done" or (state == "partial" and cited and not others)
+    rows = ""
+    for title in titles:
+        mark = "to do" if title.split(" ")[0] in cited else "done" if settled else ""
+        rows += (f'<li class="{mark.replace(" ", "")}">{escape(title)} <b>{mark}</b></li>' if mark
+                 else f"<li>{escape(title)}</li>")
+    rows = f"<ul>{rows}</ul>" if rows else ""
+    if others:
+        rows += f'<p><b>{"Also to do" if cited else "To do"}:</b> {"; ".join(others)}</p>'
+    size = f" · {len(titles)} §" if titles else ""
+    return (f'<li class="{state}" data-state="{state}"><strong>{inline(name)}</strong>'
+            f'<span class="layer-size">{size}</span>{rows}</li>')
 
 
 def details_panel(entry):
     detail = entry.get("detail")
     if not detail:
         return ""
-    layers = "".join(f'<li class="{LAYER_STATE.get(state, "muted")}" title="{escape(state, quote=True)}">'
-                     f'{inline(name)}</li>' for name, state in detail["layers"])
-    parts = []
-    if detail["glance"]:
-        report = f' <span class="muted">· report {dated(detail["report"])}</span>' if detail["report"] else ""
-        parts.append(f'<p>{inline(detail["glance"])}{report}</p>')
-    if layers:
-        parts.append(f'<ol class="layer-list">{layers}</ol>')
-    if detail["frontier"]:
-        parts.append('<p><strong>Next steps</strong> ' + " · ".join(inline(name) for name in detail["frontier"]) + "</p>")
-    activity = detail["activity"]
-    if activity and activity.get("total"):
-        last = f' · last {dated(activity["last"][:10])}' if activity.get("last") else ""
-        parts.append(f'<p><strong>Library PRs</strong> {activity["total"]:,} ({escape(str(activity.get("open") or 0))} open){last}</p>')
-    summary = "Status, layers and next steps"
-    return f'<details class="rm-details"><summary>{summary}</summary>{"".join(parts)}</details>'
+    remaining = detail.get("remaining") or {}
+    ids = detail.get("ids") or [""] * len(detail["layers"])
+    groups = ""
+    for states, title, color in LAYER_GROUPS:
+        items = [layer_item(layer, name, state, remaining, entry.get("sections") or {})
+                 for layer, (name, state) in zip(ids, detail["layers"]) if state in states]
+        if items:
+            groups += (f'<div class="layer-group {color}"><h4>{title} ({len(items)})</h4>'
+                       f'<ul class="layer-list">{"".join(items)}</ul></div>')
+    facts = []
+    merged = [submission for submission in entry.get("submissions") or () if submission["state"] == "merged"]
+    if merged:
+        facts.append(f"<strong>Roadmap PRs</strong> {pull_request_groups(merged)}")
+    if entry.get("needed_by"):
+        facts.append(f'<strong>Needed by</strong>{"".join(f"<br>{escape(title)}" for title in entry["needed_by"])}')
+    library = library_text(detail)
+    if library:
+        facts.append(escape(library))
+    if detail["report"]:
+        url = f'{GH}/TauCetiRoadmap/blob/main/{quote(entry["upstream"])}/STATUS.md'
+        facts.append(f'{link(url, "Details ↗")} <span class="muted">· report {dated(detail["report"])}</span>')
+    if not groups and not facts:
+        return ""
+    return f'<details class="rm-details"><summary>Layers</summary>{groups}{"".join(f"<p>{fact}</p>" for fact in facts)}</details>'
 
 
 def recent_url(item):
@@ -178,28 +237,11 @@ WAITING = {
 VERDICTS = {"approve": "accepted", "changes needed": "need changes"}
 
 
-def queue_text(queue):
-    """Plain text, for tooltips."""
-    short = WAITING[queue["waiting"]][1]
-    others = queue["total"] - 1
-    return (f'by its label it waits for {short}, like {others} other pull request{"" if others == 1 else "s"}, '
-            f'{queue["older"]} of them older')
-
-
 def verdict_groups(verdicts):
     groups = {}
     for item in verdicts:
         groups.setdefault(VERDICTS.get(item["verdict"], item["verdict"]), []).append(item["roadmap"])
     return groups
-
-
-def ai_text(verdicts):
-    """Plain text, for tooltips."""
-    if not verdicts:
-        return "No AI review verdict found."
-    parts = [f'{", ".join(names)} {verdict}' for verdict, names in verdict_groups(verdicts).items()]
-    stale = "" if all(item["current"] for item in verdicts) else " The latest commit is not reviewed yet."
-    return f'AI review: {"; ".join(parts)}.{stale}'
 
 
 def actual_wait(queue, verdicts):
@@ -222,7 +264,7 @@ def ai_short(verdicts):
 
 
 def waiting_panel(entry):
-    """One short line per open pull request; the details are in its tooltip."""
+    """One short line per open pull request."""
     lines = []
     for submission in entry["submissions"]:
         queue = submission.get("queue")
@@ -231,21 +273,16 @@ def waiting_panel(entry):
         number = submission["number"]
         verdicts = submission["ai"]
         short = WAITING[queue["waiting"]][1]
-        tip = escape(f'{ai_text(verdicts)} {capitalized(queue_text(queue))}.', quote=True)
-        lines.append(f'<p title="{tip}"><a href="{ROADMAP_PULLS}/{number}">#{number}</a> waits for '
+        lines.append(f'<p><a href="{ROADMAP_PULLS}/{number}">#{number}</a> waits for '
                      f'{actual_wait(queue, verdicts)} · {ai_short(verdicts)} · {queue["older"]} older waiting for {short}</p>')
     return f'<div class="rm-waiting">{"".join(lines)}</div>' if lines else ""
 
 
 def proposal_row(item):
     queue = item.get("queue")
-    waiting, tip = "", ""
-    if queue:
-        sentence, short = WAITING[queue["waiting"]]
-        waiting = f' · {short} · {queue["older"]} older'
-        tip = escape(f'Waits for {sentence}: {queue_text(queue)}', quote=True)
+    waiting = f' · {WAITING[queue["waiting"]][1]} · {queue["older"]} older' if queue else ""
     return (f'<li><span class="recent-date">{dated(item["date"])}</span>'
-            f'{link(item["url"], item["title"])}<span class="muted" title="{tip}">#{item["number"]}{waiting}</span></li>')
+            f'{link(item["url"], item["title"])}<span class="muted">#{item["number"]}{waiting}</span></li>')
 
 
 def capitalized(text):
@@ -316,7 +353,7 @@ def pull_request_groups(submissions):
         for submission in members:
             number = submission["number"]
             tip = escape(f"#{number} {submission['title']} · {label}", quote=True)
-            chips += f'<a class="pill {color}" href="{ROADMAP_PULLS}/{number}" title="{tip}" aria-label="{tip}">#{number}</a>'
+            chips += f'<a class="pill {color}" href="{ROADMAP_PULLS}/{number}" aria-label="{tip}">#{number}</a>'
         html += f'<span class="pr-group {color}"><span class="pr-state">{label}</span>{chips}</span>'
     return html
 
@@ -329,7 +366,6 @@ def is_on_board(entry):
 def column_titles(entries, changes):
     """Titles of the columns of the list; a column empty in every row has none."""
     titles = ["Formalization" if any("formalization" in entry for entry in entries) else "",
-              "Pull requests" if any(entry["submissions"] for entry in entries) else "",
               "Latest change" if changes is not None and any(map(is_on_board, entries)) else ""]
     if not any(titles):
         return ""
@@ -347,7 +383,7 @@ def personal_card(entry, changes, private, earlier=()):
     on_board = is_on_board(entry)
     # A click on the title opens the card, as in AIM and AMW; the link to the roadmap is beside it.
     source = (f'<a class="rm-github" href="{escape(upstream_url(entry["upstream"]), quote=True)}" '
-              'title="Roadmap on GitHub" aria-label="Roadmap on GitHub">↗</a>') if on_board else ""
+              'aria-label="Roadmap on GitHub">↗</a>') if on_board else ""
     # Without a status of its own, a roadmap has that of its pull requests, named beside them.
     status = f'<span class="pill {color}">{label}</span>' if entry["status"] else ""
     extras = ""
@@ -362,17 +398,19 @@ def personal_card(entry, changes, private, earlier=()):
         if entry["notes"]:
             extras += f'<p class="notes">{escape(entry["notes"])}</p>'
     extras = f'<div class="rm-extras">{extras}</div>' if extras else ""
-    pulls, details = pull_request_groups(submissions), details_panel(entry)
+    details = details_panel(entry)
+    # On the row, the pull requests still to follow; the merged ones are in the panel, if there is one.
+    pulls = pull_request_groups([item for item in submissions if item["state"] != "merged" or not details])
     # The latest of the changes: in the reported layers, or seen between two editions.
     change = layer_change(entry["upstream"] if on_board else "", changes)
-    seen = last_change(entry["title"], pulls + details, earlier)
+    progress = formalization_cell(entry)
+    seen = last_change(entry["title"], progress + pulls + details, earlier)
     layers_day = re.search(r'datetime="([^"]+)"', change)
     if seen and not (layers_day and layers_day[1] > seen[0]):
         change = seen[1]
     return f"""<article class="roadmap-row">
-<div class="rm-title"><h3>{escape(entry["title"])}</h3>{source}{category_link(entry)}{links_note(entry)}{status}{due}</div>
-{formalization_note(entry)}
-<div class="rm-prs">{pulls}</div>
+<div class="rm-title"><h3>{escape(entry["title"])}</h3>{source}{category_link(entry)}{links_note(entry)}{status}{due}{pulls}</div>
+{progress}
 {change}
 {waiting_panel(entry)}{details}{extras}</article>"""
 
@@ -401,9 +439,9 @@ def personal_section(entries, changes, private, areas, earlier=()):
 <div class="panel-top"><h2>{"Personal roadmaps" if private else "My roadmaps"}</h2>
 <div class="personal-totals">{private_pill}{totals}{evidence}{area_links(areas)}{CONTROLS}</div></div>
 <div class="roadmap-list">{column_titles(entries, changes)}{rows or '<p>No roadmaps configured.</p>'}</div>
-<p class="formalization-legend">Formalization: share of the roadmap's layers that Tau Ceti reports
-<span class="key done"></span>done. <span class="key partial"></span>Partial layers are shown but not counted.
-Layers vary in size and assessments can lag the code.</p>
+<p class="formalization-legend">One piece per layer: <span class="key done"></span>done and <span class="key partial"></span>partial, as reported by Tau Ceti;
+only done layers count in the percentage.
+§: sections, without a mark when the report does not tell whether they are done.</p>
 </section>"""
 
 

@@ -12,10 +12,10 @@ def text(html):
 
 def roadmap_facts(row):
     """The layers, last report, library pull requests and own pull requests of a followed roadmap."""
-    library = re.search(r"<strong>Library PRs</strong> ([\d,]+)", row)
+    library = re.search(r'(?:<strong>Library PRs:?</strong> |<div class="formalization" data-prs=")([\d,]+)', row)
     report = re.search(r'· report <time datetime="([^"]+)"', row)
     return {"layers": {text(name): state for state, name in
-                       re.findall(r'<li class="\w+" title="(\w+)">(.*?)</li>', row, re.S)},
+                       re.findall(r'<li class="\w+" (?:data-state|title)="(\w+)"[^>]*>(.*?)(?:<span class="layer-|</li>)', row, re.S)},
             "report": report[1] if report else "",
             "library": int(library[1].replace(",", "")) if library else 0,
             "pulls": {number: state for state, group in
@@ -54,7 +54,7 @@ def roadmap_changes(old, new):
         changes.append("new report")
     more = new["library"] - old["library"]
     if more > 0 and new["layers"] and old["layers"]:
-        changes.append("+" + count(more, "library PR"))
+        changes.append("+" + count(more, "PR") + " merged")
     changes += [f"#{number} {state.lower()}" for number, state in new["pulls"].items()
                 if old["pulls"] and state != old["pulls"].get(number)]
     return changes

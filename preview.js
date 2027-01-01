@@ -1,31 +1,16 @@
-// AIM, AMW and TCW: the mouse resting on a closed card shows its text on a sheet over the page.
+// AIM, AMW and TCW: the mouse resting on a closed card shows its text, or the whole
+// panel of a roadmap, on a sheet over the page.
 // The page does not move, and a click still opens the card.
 (() => {
   const CARDS = 'details.notice, main > article, article.roadmap-row, details.recent-group';
   const TITLE = 'h3, .notice-title, .recent-group > summary';
-  const TEXT = '.abstract, .story-abstract, .rm-details > p';
+  const TEXT = '.abstract, .story-abstract';
   const OPENED = '[aria-expanded="true"], .rm-details[open]';
   const DELAY = 400;       // milliseconds
   const LINES_SHOWN = 4;   // of each list of a category of TCW
 
   const sheet = document.createElement('div');
   sheet.setAttribute('aria-hidden', 'true');  // screen readers have the card itself
-
-  // Where a sentence ends: a point, then a space, then a capital.
-  // Not after an initial ("P. Lévy") nor after a usual abbreviation ("Thm. A").
-  const SENTENCE_END = /(?<=[^A-Z\s.][.!?]\)?)(?<!\b(?:cf|vs|resp|al|Thm|Prop|Eq|Sec|Fig)\.)\s+(?=\p{Lu}|$)/u;
-
-  // The text of a roadmap, with a line per sentence.
-  function sentences(node) {
-    if (node.nodeType !== Node.TEXT_NODE) return [node];
-    const parts = node.data.split(SENTENCE_END);
-    const nothingAfter = parts.at(-1) === '';
-    if (nothingAfter && node.nextSibling?.nodeName !== 'CODE') {
-      parts.pop();
-      parts.push(parts.pop() + ' ');
-    }
-    return parts.flatMap((part, n) => n === 0 ? [part] : [document.createElement('br'), part]);
-  }
 
   // The first lines of a list, then how many are left.
   function shortened(list) {
@@ -44,10 +29,9 @@
     if (card.matches('.recent-group'))
       return [...card.querySelectorAll(':scope > h3, :scope > ul')]
         .map(part => part.nodeName === 'UL' ? shortened(part) : part.cloneNode(true));
-    const text = card.querySelector(TEXT);
-    if (!text) return [];
-    const nodes = [...text.cloneNode(true).childNodes];
-    return card.matches('.roadmap-row') ? nodes.flatMap(sentences) : nodes;
+    if (card.matches('.roadmap-row'))
+      return [...card.querySelectorAll('.rm-details > :not(summary)')].map(part => part.cloneNode(true));
+    return [...card.querySelector(TEXT)?.cloneNode(true).childNodes ?? []];
   }
 
   // Under the card, or above it when there is more room; its text starts under the title.
@@ -70,7 +54,8 @@
     if (card.open || card.querySelector(OPENED)) return;
     const nodes = content(card);
     if (!nodes.length) return;
-    sheet.className = card.matches('.recent-group') ? 'preview recent-group' : 'preview';
+    sheet.className = 'preview' + (card.matches('.recent-group') ? ' recent-group' : '')
+      + (card.matches('.roadmap-row') ? ' rm-details' : '');
     sheet.replaceChildren(...nodes);
     document.body.append(sheet);
     place(card);
