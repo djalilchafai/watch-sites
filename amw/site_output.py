@@ -137,11 +137,12 @@ def section_header(text):
     citing = len(CITATION.findall(text))
     citing = (' · <button type="button" class="cited-only" aria-pressed="false" title="Shows only these papers, or all again">'
               f'{citing} with a citation</button>') if citing else ''
+    scores = ' · scores are computed using your keywords' if count else ''
     controls = ('<div class="controls" data-panel-controls hidden>'
                 '<button type="button" data-open="true">Expand all</button>'
                 '<button type="button" data-open="false">Collapse all</button></div>') if count else '<div></div>'
     return ('<main>\n<div class="section-header">'
-            f'<h2>{count} paper{"" if count == 1 else "s"}{citing}</h2>'
+            f'<h2>{count} paper{"" if count == 1 else "s"}{citing}{scores}</h2>'
             + controls + '</div>\n')
 
 

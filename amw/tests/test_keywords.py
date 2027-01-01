@@ -91,6 +91,19 @@ class AutomaticModeTests(unittest.TestCase):
         score, high_hits, _ = amw.score_paper("Finite models", "On sample lattices.", [], rules)
         self.assertEqual((score, high_hits), (3, ["finite model", "sample lattice"]))
 
+    def test_score_counts_as_the_readme_says(self):
+        rules, _ = self.selection(self.settings(
+            high_keywords=["aaa", "bbb", "ccc", "ddd"], medium_keywords=["xxx", "yyy", "zzz"],
+            bonus_categories=["math.LO"]))
+        for text, categories, expected in (
+                ("", [], 0), ("aaa", [], 2), ("aaa aaa", [], 2), ("aaa bbb", [], 3),
+                ("aaa bbb ccc", [], 4), ("aaa bbb ccc ddd", [], 4),
+                ("xxx", [], 1), ("xxx yyy", [], 2), ("xxx yyy zzz", [], 2),
+                ("", ["math.LO"], 1), ("aaa xxx", ["math.LO"], 4),
+                ("aaa bbb ccc xxx yyy", ["math.LO"], 5)):
+            with self.subTest(text=text, categories=categories):
+                self.assertEqual(amw.score_paper(text, "", categories, rules)[0], expected)
+
     def test_later_runs_keep_the_written_keywords(self):
         path = self.settings(my_author_id="modelis_a_1", high_keywords=["decidab*"],
                              medium_keywords=[])

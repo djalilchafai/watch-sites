@@ -73,7 +73,7 @@ footer p { margin: 0; }
           color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 /* The line above the papers, as in AIM: their number, and buttons for the papers. */
 .section-header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 8px; }
-.section-header h2 { flex: 1; margin: 0; white-space: nowrap; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
+.section-header h2 { flex: 1 1 auto; margin: 0; font: 400 13px/1.4 system-ui, sans-serif; color: var(--muted); }
 /* The papers that cite the watched author: their mark, and the button that shows only them. */
 .paper-links .citation, .cited-only { color: var(--accent); }
 .paper-links .citation { order: 3; }  /* after the links */

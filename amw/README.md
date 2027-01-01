@@ -160,6 +160,17 @@ header, style and footer of all saved pages, so that older editions follow.
 
 Higher-scoring titles are darker and have a longer filled bar beside them.
 Hover over a title or focus it with the keyboard to see its score out of 5.
+It is computed from the distinct keywords found in the title, abstract and categories:
+
+| Found | Points |
+| --- | --- |
+| `high_keywords` | 2 for one, 3 for two, 4 for three or more |
+| `medium_keywords` | 1 for one, 2 for two or more |
+| a category of `bonus_categories` | 1 |
+
+The score is the sum, at most 5. A paper is selected from 3, or at any score if an
+author is followed; followed authors come first, then the highest scores.
+
 With `my_author_id`, a paper that cites you says so after its links.
 As in AIM, a click on a paper opens or closes its abstract, and the mouse resting
 on it shows the abstract over the page, without moving anything. **arXiv** opens the
